@@ -12,7 +12,7 @@ Support two-player simultaneous Mario + Luigi online co-op between Windows and i
 - The desktop entry point configures a two-player host and the lobby client with `max_players=2`.
 - Native co-op already has versioned, checksummed serializers for both `CoopSession` (`coop_state.c`) and the larger `CoopMachine` (`coop_machine.c`). The machine format covers actors, guest images, entities, focus/camera state, mount data, Yoshi sources, fireballs, stored mounts and placed eggs.
 - `coop_runtime.c` appends the native machine state through `SmwCoopSaveExtra` / `SmwCoopLoadExtra` and stages/preflights restores through `SmwCoopSnapshotPreflight`.
-- The SNES framework documents an opt-in rollback host: `snesrecomp_enable_rollback(target)`, `SNESRECOMP_NET_ROLLBACK=ON`, and runtime `SNES_NET_MODE=rollback`.
+- The SNES framework's current `snesrecomp_enable_recomp_net(target)` helper also links the rollback engine and rollback host automatically for netplay titles; runtime `SNES_NET_MODE=rollback` selects rollback (delay-sync remains the default).
 - Framework rollback documentation explicitly says the SNES path is not yet verified by a two-machine live soak.
 - The existence of the desktop host and rollback framework does not establish that an iOS application target or cross-OS match is already supported.
 
@@ -38,8 +38,7 @@ For every field, classify it as deterministic simulation state, derived/rebuilda
 
 Specific integration questions to resolve:
 
-- Does the rollback snapshot path invoke the same `SaveLoadInfo` extra hooks as ordinary savestates, including `SmwCoopSaveExtra`?
-- Does rollback digest the native co-op payload, or only the emulator guest-state partitions? If it omits deterministic co-op state, add a stable, versioned digest contribution.
+- The framework source confirms `RtlRollbackSaveToMemory` calls `RtlSaveSnapshotToMemory`, which invokes the title's `state_save_extra` callback; the rollback load path invokes title preflight and the ordinary extra-state loader. `RtlNetplaySnapshotHashedBytes` excludes only the rollback residue trailer, so the title extra payload is in the hashed snapshot bytes. Verify the game's `SnesGameInfo` actually wires `SmwCoopSaveExtra` and the matching load callback into those fields on the pinned framework revision; do not add a duplicate digest contribution if this path is confirmed.
 - Does resimulation invoke `SmwCoopStateLoaded` after staged extra-state restoration, and are all staged fields consumed consistently?
 - Are all visual buffers strictly presentation-only? They are currently serialized; decide whether they should be restored but excluded from the digest, or rebuilt deterministically.
 - Are host-side effects (SRAM queueing, lobby/disconnect transitions, UI, audio and irreversible actions) suppressed or deferred during resimulation?
@@ -79,10 +78,10 @@ Specific integration questions to resolve:
 
 ## Initial implementation order
 
-1. Trace the rollback host snapshot and digest paths through the co-op extra-state hooks.
+1. Verify the game's extra-state callbacks are wired to the rollback snapshot path in the exact pinned build; the framework path already serializes and hashes title extra state.
 2. Add or extend tests for machine snapshot round-trip, restore staging and deterministic digest coverage.
 3. Prove deterministic replay on two Windows processes.
-4. Enable online rollback for the two-player co-op mode.
+4. Exercise online rollback for the two-player co-op mode.
 5. Port and validate the same host/protocol on iOS.
 6. Run Windows ↔ iOS soak tests before publishing an IPA.
 
