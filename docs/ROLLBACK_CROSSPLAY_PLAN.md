@@ -112,3 +112,7 @@ Specific integration questions to resolve:
 - Rewriting the shared rollback episode driver.
 - Claiming iOS compatibility before an iOS build and device test exist.
 - Claiming rollback is production-ready before the two-process and cross-platform soak gates pass.
+
+### Native iOS host direction
+
+The current branch has no Swift/Objective-C/Xcode host target. The selected approach is a native Swift/UIKit shell with a narrow Objective-C++ bridge around a platform-neutral C/C++ runtime API; the desktop-only `snesrecomp_desktop_main()` entry point is not itself an iOS host. See [`docs/IOS_NATIVE_HOST_PORT.md`](IOS_NATIVE_HOST_PORT.md) for the proposed ownership split, lifecycle contract, networking audit checklist, and iOS validation gates. This is an architecture baseline only; no iOS target or networking port has been implemented or built yet.
