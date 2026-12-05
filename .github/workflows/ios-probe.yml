@@ -1,0 +1,34 @@
+
+name: iOS Cloud Build Environment Check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Check Xcode
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Check build tools
+        run: |
+          python3 --version
+          cmake --version
+          git submodule status
+
+      - name: Inspect project build commands
+        run: |
+          python3 snesrecomp/tools/build_game.py --help
+          python3 snesrecomp/tools/package_game.py --help
