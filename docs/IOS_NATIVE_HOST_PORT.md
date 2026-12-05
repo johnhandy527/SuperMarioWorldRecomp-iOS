@@ -101,3 +101,60 @@ Prefer the existing transport unchanged if it compiles against Apple's BSD socke
 ## Explicit non-claims
 
 This document is a design baseline, not an implementation or build result. It does not claim an iOS app target, Swift host, iOS networking port, IPA, or Windows-to-iOS rollback session exists.
+
+## Framework revision recovery result (2026-12-05)
+
+The title's submodule gitlink is confirmed by GitHub's contents API as
+`635c5581204c82a959c19312861ab6024c59338`, pointing to
+`RetroPortingToolKit/snesrecomp`. GitHub currently cannot resolve that object:
+the commit endpoint returns `No commit found for SHA`, the tree endpoint returns
+404, and a repository-scoped commit search returns no match. The same object
+cannot be recovered from the title repository because a gitlink stores only
+the object ID, not the submodule contents. The public framework's current
+`main` branch is inspectable, but it is not a safe substitute for the pinned
+revision and must not be treated as its API contract.
+
+### What the inspectable framework main branch shows (reference only)
+
+- `runner/src/desktop/host_main.h` defines `SnesDesktopHostGame`, a desktop
+  host descriptor with title hooks, renderer callbacks, lifecycle hooks and
+  `snesrecomp_desktop_main()`. This is the actual desktop entry seam used by
+  this title's `src/main.c`; it is not a platform-neutral game-session API.
+- `runner/src/desktop/host_main.c` is a large SDL desktop host implementation.
+  It includes desktop config, launcher, input, presenter, audio, host paths and
+  netplay/lobby integration. It has Windows and POSIX branches, but no iOS
+  host implementation was found in the inspected tree.
+- The Android adapter (`runner/src/desktop/android_host.h/.c`) is a narrow
+  atomic command/input mailbox (`snesrecomp_android_input/pause/quit/slot`).
+  It does not expose game creation, ticking, rendering or session ownership,
+  and is not a reusable iOS C ABI.
+- `runner/src/netplay/snes_netplay.h` defines `SnesNetplayConfig` and the
+  SNES facade. Its documented transport choices are LAN via
+  `rnet_session_start_lan` and ICE via `rnet_session_start_ice` plus lobby
+  WebSocket signalling when built. The same header documents a 4-byte pad
+  payload (two little-endian SNES button bytes plus two deterministic sync
+  bytes), up to eight seats, and rollback/delay mode selection.
+- `runner/src/netplay/snes_netplay_rb.h` exposes the engine-facing rollback
+  bindings: snapshot save/load, replay callback, publish, sync bytes, admit,
+  finish-frame and local-pad staging. The rollback driver itself is delegated
+  to recomp-net; this is not a transport API.
+- `cmake/SnesGame.cmake` in current main creates an Android shared library
+  when `ANDROID`, but otherwise creates an executable. It has no iOS app
+  target or UIKit/Swift bridge path in the inspected portion.
+
+These findings are useful architectural clues, not authorization to code
+against current main while the title remains pinned to an unavailable commit.
+In particular, do not call `snes_netplay_rb_*` from Swift: the facade expects
+the simulation host to own frame boundaries and the rollback driver.
+
+### Required recovery input
+
+To implement and compile against the exact dependency, restore the missing
+framework object in the public submodule repository (or provide a git bundle /
+source archive containing that commit and its parents), then verify that
+`git cat-file -e 635c5581204c82a959c19312861ab6024c59338^{commit}` succeeds.
+Alternatively, intentionally update the title's submodule gitlink to a reviewed
+and tested framework commit, with the compatibility change documented and
+validated. Until one of those happens, creating an Xcode target or bridge would
+require guessing at framework internals and could silently break Windows or
+rollback.
