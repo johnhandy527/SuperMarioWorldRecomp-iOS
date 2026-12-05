@@ -3,7 +3,7 @@ name: Native co-op checks
 on:
   pull_request:
   push:
-    branches: [main, feat/native-simultaneous-coop]
+    branches: [main, feat/native-simultaneous-coop, feature/rollback-netplay-windows-ios]
 
 permissions:
   contents: read
@@ -33,3 +33,24 @@ jobs:
           python tools/test_coop_storage_queue.py --sdl 2
       - name: Test incomplete installs and saved co-op selection
         run: python tools/test_mod_catalog.py
+
+  windows-two-process-snapshot-determinism:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: mingw-w64-x86_64-gcc
+      - name: Compile and run native co-op snapshot tests
+        shell: msys2 {0}
+        run: python tools/test_native_coop.py
+      - name: Compare two independent Windows process digests
+        shell: msys2 {0}
+        run: python tools/test_coop_deterministic_processes.py
