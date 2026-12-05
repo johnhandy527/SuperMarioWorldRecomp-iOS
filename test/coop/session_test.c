@@ -434,6 +434,51 @@ static void native_states(size_t players) {
     free(data);free(again);coop_machine_destroy(&a);coop_machine_destroy(&b);
 }
 
+
+/* The snapshot byte stream is the co-op simulation digest domain. Keep this
+ * deliberately independent of struct padding and host endianness. */
+static uint64_t native_snapshot_digest(const uint8_t *bytes,size_t size) {
+    uint64_t h=UINT64_C(14695981039346656037);
+    for(size_t i=0;i<size;++i) {h^=bytes[i];h*=UINT64_C(1099511628211);}
+    return h;
+}
+static uint64_t machine_digest(const CoopMachine *m) {
+    size_t n=coop_machine_save_size(m);assert(n);
+    uint8_t *bytes=malloc(n);assert(bytes);
+    assert(coop_machine_save(m,bytes,n));
+    uint64_t digest=native_snapshot_digest(bytes,n);free(bytes);return digest;
+}
+static void deterministic_snapshot_digest(void) {
+    CoopMachine a={0},b={0};assert(coop_machine_init(&a,2));assert(coop_machine_init(&b,2));
+    for(uint32_t tick=0;tick<240;++tick) {
+        assert(coop_session_begin_frame(&a.session,true));
+        assert(coop_session_begin_frame(&b.session,true));
+        for(size_t seat=0;seat<2;++seat) {
+            CoopPlayer *pa=&a.session.players[seat],*pb=&b.session.players[seat];
+            pa->x=pb->x=(int32_t)(64+tick*3+seat*32);
+            pa->y=pb->y=(int32_t)(112+(tick%17)+seat*8);
+            pa->held_input=pb->held_input=(tick+seat)&0xff;
+            a.actors[seat].guest.bytes[(tick+seat)%COOP_GUEST_BYTES]^=(uint8_t)(tick+seat);
+            b.actors[seat].guest.bytes[(tick+seat)%COOP_GUEST_BYTES]^=(uint8_t)(tick+seat);
+        }
+        coop_machine_focus(&a,(int32_t)(96+tick*3),120,2);
+        coop_machine_focus(&b,(int32_t)(96+tick*3),120,2);
+    }
+    uint64_t da=machine_digest(&a),db=machine_digest(&b);
+    assert(da==db);
+    size_t n=coop_machine_save_size(&a);uint8_t *snapshot=malloc(n);assert(snapshot);
+    assert(coop_machine_save(&a,snapshot,n));
+    b.actors[1].guest.bytes[0]^=0x5a;
+    assert(machine_digest(&b)!=da);
+    assert(coop_machine_load(&b,snapshot,n));
+    assert(machine_digest(&b)==da);
+    /* A deterministic simulation field must perturb the digest. */
+    b.session.players[0].x++;
+    assert(machine_digest(&b)!=da);
+    printf("co-op snapshot digest: %016llx\\n",(unsigned long long)da);
+    free(snapshot);coop_machine_destroy(&a);coop_machine_destroy(&b);
+}
+
 static void placed_egg_states(size_t players) {
     CoopMachine a={0},b={0};assert(coop_machine_init(&a,players));
     a.level=0x134;
@@ -608,7 +653,7 @@ int main(void) {
     roster(2);roster(3);roster(4);roster(17);
     arbitration();priorities();camera_and_recovery();checkpoint_disconnect_input();states();guest_ownership();
     mode7_rider_anchors();
-    native_states(2);native_states(3);native_states(4);native_states(17);
+    native_states(2);native_states(3);native_states(4);native_states(17);deterministic_snapshot_digest();
     placed_egg_states(2);placed_egg_states(3);placed_egg_states(4);placed_egg_states(17);
     berry_reservations(2);berry_reservations(3);berry_reservations(4);berry_reservations(17);
     terrain();
