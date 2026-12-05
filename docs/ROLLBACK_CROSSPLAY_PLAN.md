@@ -30,6 +30,13 @@ The game/framework callback chain is present in the branch and pinned submodule 
 
 This is a static source audit only. It does not prove that a live two-peer match enters rollback, that all co-op fields are deterministic, or that restore/resimulation converges. The framework's rollback documentation still marks the SNES path as unsoaked.
 
+### Automated test additions — committed, execution pending
+
+- `test/coop/session_test.c` already exercised the machine serializer's save/load/save byte equality and malformed-payload rejection. It now also runs two independently initialized two-player co-op machines through the same 240-tick deterministic state evolution, computes a stable FNV-1a digest over the canonical `coop_machine_save` byte stream, checks matching digests, corrupts one peer's state to require a digest change, restores the saved snapshot, and checks exact digest convergence again.
+- `tools/test_coop_deterministic_processes.py` launches two independent copies of the native co-op test executable concurrently and compares their emitted snapshot digests.
+- `.github/workflows/native-coop.yml` now has a Windows job that compiles/runs the native snapshot tests with MinGW and runs the concurrent two-process digest comparison. The workflow is scoped to this feature branch as well as the existing branches.
+- **Scope boundary:** this Windows process-pair test is a deterministic serializer/simulation test, not a live UDP rollback-netplay soak. The framework's `tools/rb_loopback.sh` is the real rollback soak harness, but it requires a built game executable, two runnable game instances, and its POSIX signal/drain behavior. This environment has no Windows runner or local GitHub network access, and no game binary/ROM test fixture is available here. No two-process Windows rollback session has been run, and no CI run was visible after the workflow commit at the time of this update.
+
 ## Workstreams
 
 ### 1. Establish a reproducible baseline
@@ -82,8 +89,8 @@ Specific integration questions to resolve:
 
 ## Required test gates
 
-1. **State round-trip:** save, mutate, restore, and byte/hash-compare all deterministic co-op state, including the complete machine serializer.
-2. **Determinism:** identical input streams on two independent processes produce identical per-tick state digests.
+1. **State round-trip:** save, mutate, restore, and byte/hash-compare all deterministic co-op state, including the complete machine serializer. Native machine round-trip coverage exists; digest convergence coverage is now added but awaits CI execution.
+2. **Determinism:** identical input streams on two independent processes produce identical per-tick state digests. A native two-process canonical snapshot-digest check is added; it is not a substitute for the live rollback netplay test.
 3. **Rollback unit test:** inject a late remote input and verify rollback/replay converges to the no-loss reference run.
 4. **Windows loopback:** two Windows processes, first with prediction disabled, then with controlled packet loss/jitter.
 5. **Cross-platform:** Windows ↔ iOS with identical content/build identity; test both player-seat orderings.
