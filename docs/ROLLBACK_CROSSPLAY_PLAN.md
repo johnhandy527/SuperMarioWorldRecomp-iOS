@@ -1,6 +1,6 @@
 # Windows + iOS Rollback Co-op Plan
 
-Status: planning / integration audit. No rollback gameplay support is claimed by this document.
+Status: static snapshot/digest integration verified; runtime rollback and cross-platform gameplay remain untested. No rollback gameplay support is claimed by this document.
 
 ## Goal
 
@@ -15,6 +15,20 @@ Support two-player simultaneous Mario + Luigi online co-op between Windows and i
 - The SNES framework's current `snesrecomp_enable_recomp_net(target)` helper also links the rollback engine and rollback host automatically for netplay titles; runtime `SNES_NET_MODE=rollback` selects rollback (delay-sync remains the default).
 - Framework rollback documentation explicitly says the SNES path is not yet verified by a two-machine live soak.
 - The existence of the desktop host and rollback framework does not establish that an iOS application target or cross-OS match is already supported.
+
+### Snapshot/digest integration — verified by source inspection
+
+The game/framework callback chain is present in the branch and pinned submodule revision:
+
+- Game submodule gitlink: `snesrecomp` at `635c5581204c82a959c193128c61ab6024c59338`.
+- `src/smw_cpu_infra.c` defines `kSmwGameInfo` and wires `SmwStateSaveExtra`, `SmwStateLoadExtra`, `SmwOnStateLoaded`, `SmwStatePreflight`, and the co-op snapshot identity/allowed guards to the corresponding `RtlGameInfo` fields.
+- In co-op mode, `SmwStateSaveExtra` writes the co-op marker, renderer state, frame-driver/execution state, then calls `SmwCoopSaveExtra`. That function serializes the `CoopMachine` and appends its length plus the `CNRE` footer. The non-co-op branch writes the foreign-controller chunk instead.
+- Restore preflight runs before the framework mutates the live snapshot state. `SmwStatePreflight` validates the title envelope and delegates to `SmwCoopSnapshotPreflight`, which checks the co-op trailer/layout and deserializes into the separate `staged` machine. `SmwStateLoadExtra` calls `SmwCoopLoadExtra`, which consumes the staged payload bytes; the framework then calls `SmwOnStateLoaded`, which calls `SmwCoopStateLoaded` to swap the staged machine into the live machine. This confirms the staged restore completion hook is wired.
+- In the pinned framework, `RtlRollbackSaveToMemory` calls `RtlSaveSnapshotToMemory`; that function invokes `RtlGameInfo.state_save_extra`. Rollback snapshot deserialization calls `RtlRollbackLoadFromMemory`, which uses the ordinary snapshot loader and therefore the title preflight/load/on-loaded hooks.
+- `RtlNetplaySnapshotHashedBytes` subtracts only the trailing `RtlRollbackResidue`. The game-specific extra payload is inside the guest snapshot portion, before the execution-length and residue trailer, so the co-op machine bytes are included in the snapshot digest domain. **Do not add a second co-op digest contribution** unless a future framework change removes title extras from that domain.
+- The pinned `cmake/SnesGame.cmake` reads `netplay` from title metadata and calls `snesrecomp_enable_recomp_net(target)` when it is true. The pinned helper calls `snesrecomp_enable_rollback(target)`; the runtime mode still follows the pinned framework's `SNES_NET_MODE` policy.
+
+This is a static source audit only. It does not prove that a live two-peer match enters rollback, that all co-op fields are deterministic, or that restore/resimulation converges. The framework's rollback documentation still marks the SNES path as unsoaked.
 
 ## Workstreams
 
@@ -38,7 +52,7 @@ For every field, classify it as deterministic simulation state, derived/rebuilda
 
 Specific integration questions to resolve:
 
-- The framework source confirms `RtlRollbackSaveToMemory` calls `RtlSaveSnapshotToMemory`, which invokes the title's `state_save_extra` callback; the rollback load path invokes title preflight and the ordinary extra-state loader. `RtlNetplaySnapshotHashedBytes` excludes only the rollback residue trailer, so the title extra payload is in the hashed snapshot bytes. Verify the game's `SnesGameInfo` actually wires `SmwCoopSaveExtra` and the matching load callback into those fields on the pinned framework revision; do not add a duplicate digest contribution if this path is confirmed.
+- **Verified on the pinned revisions:** `src/smw_cpu_infra.c` wires the title save/load/preflight/on-loaded callbacks; the framework rollback snapshot calls the save callback and its restore path calls preflight, load, then on-loaded. `RtlNetplaySnapshotHashedBytes` removes only the trailing rollback residue, so the title extra payload is included in the hashed snapshot bytes. Do not add a duplicate digest contribution.
 - Does resimulation invoke `SmwCoopStateLoaded` after staged extra-state restoration, and are all staged fields consumed consistently?
 - Are all visual buffers strictly presentation-only? They are currently serialized; decide whether they should be restored but excluded from the digest, or rebuilt deterministically.
 - Are host-side effects (SRAM queueing, lobby/disconnect transitions, UI, audio and irreversible actions) suppressed or deferred during resimulation?
