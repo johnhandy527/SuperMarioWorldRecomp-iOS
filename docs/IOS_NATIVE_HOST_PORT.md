@@ -102,59 +102,34 @@ Prefer the existing transport unchanged if it compiles against Apple's BSD socke
 
 This document is a design baseline, not an implementation or build result. It does not claim an iOS app target, Swift host, iOS networking port, IPA, or Windows-to-iOS rollback session exists.
 
-## Framework revision recovery result (2026-12-05)
+## Framework revision verification (2026-12-05)
 
-The title's submodule gitlink is confirmed by GitHub's contents API as
-`635c5581204c82a959c19312861ab6024c59338`, pointing to
-`RetroPortingToolKit/snesrecomp`. GitHub currently cannot resolve that object:
-the commit endpoint returns `No commit found for SHA`, the tree endpoint returns
-404, and a repository-scoped commit search returns no match. The same object
-cannot be recovered from the title repository because a gitlink stores only
-the object ID, not the submodule contents. The public framework's current
-`main` branch is inspectable, but it is not a safe substitute for the pinned
-revision and must not be treated as its API contract.
+The title's `snesrecomp` gitlink is `635c5581204c82a959c19312861ab6024c59338` in
+`RetroPortingToolKit/snesrecomp`. This exact commit is now resolvable through
+the framework repository's GitHub commit API and its source files can be read
+at that immutable revision. Do not substitute an unpinned `main` checkout.
 
-### What the inspectable framework main branch shows (reference only)
+### Findings at the exact pinned revision
 
-- `runner/src/desktop/host_main.h` defines `SnesDesktopHostGame`, a desktop
-  host descriptor with title hooks, renderer callbacks, lifecycle hooks and
-  `snesrecomp_desktop_main()`. This is the actual desktop entry seam used by
-  this title's `src/main.c`; it is not a platform-neutral game-session API.
-- `runner/src/desktop/host_main.c` is a large SDL desktop host implementation.
-  It includes desktop config, launcher, input, presenter, audio, host paths and
-  netplay/lobby integration. It has Windows and POSIX branches, but no iOS
-  host implementation was found in the inspected tree.
-- The Android adapter (`runner/src/desktop/android_host.h/.c`) is a narrow
-  atomic command/input mailbox (`snesrecomp_android_input/pause/quit/slot`).
-  It does not expose game creation, ticking, rendering or session ownership,
-  and is not a reusable iOS C ABI.
-- `runner/src/netplay/snes_netplay.h` defines `SnesNetplayConfig` and the
-  SNES facade. Its documented transport choices are LAN via
-  `rnet_session_start_lan` and ICE via `rnet_session_start_ice` plus lobby
-  WebSocket signalling when built. The same header documents a 4-byte pad
-  payload (two little-endian SNES button bytes plus two deterministic sync
-  bytes), up to eight seats, and rollback/delay mode selection.
-- `runner/src/netplay/snes_netplay_rb.h` exposes the engine-facing rollback
-  bindings: snapshot save/load, replay callback, publish, sync bytes, admit,
-  finish-frame and local-pad staging. The rollback driver itself is delegated
-  to recomp-net; this is not a transport API.
-- `cmake/SnesGame.cmake` in current main creates an Android shared library
-  when `ANDROID`, but otherwise creates an executable. It has no iOS app
-  target or UIKit/Swift bridge path in the inspected portion.
+- `runner/src/desktop/host_main.h` defines `SnesDesktopHostGame` and the
+  `snesrecomp_desktop_main()` entry point used by this title. It is a desktop
+  host contract, not a platform-neutral game-session API.
+- `cmake/SnesGame.cmake` creates an Android shared library when
+  `ANDROID` is true and otherwise creates an executable. The inspected
+  helper does not define an iOS app target, UIKit entry point, or Swift bridge.
+- `docs/ROLLBACK.md` documents the SNES rollback path as **landed, unsoaked**.
+  It describes `snesrecomp_enable_rollback()`, `SNES_NET_MODE=rollback`,
+  dense pre-tick snapshots, and the shared `recomp-net` episode driver.
+  Delay-sync remains the default, and the documentation explicitly requires
+  live soak testing before claiming production readiness.
+- `runner/src/netplay/snes_netplay_rb.h` exposes a host-facing rollback
+  facade. Its calls belong to the simulation host at frame boundaries; they
+  must not be driven directly by Swift UI code.
+- The framework source and rollback documentation are available at this exact
+  gitlink, so the earlier "missing framework object" recovery blocker is
+  resolved. The remaining iOS blocker is the absence of an iOS host/build
+  target and the need to validate the transport and lifecycle on Apple devices.
 
-These findings are useful architectural clues, not authorization to code
-against current main while the title remains pinned to an unavailable commit.
-In particular, do not call `snes_netplay_rb_*` from Swift: the facade expects
-the simulation host to own frame boundaries and the rollback driver.
-
-### Required recovery input
-
-To implement and compile against the exact dependency, restore the missing
-framework object in the public submodule repository (or provide a git bundle /
-source archive containing that commit and its parents), then verify that
-`git cat-file -e 635c5581204c82a959c19312861ab6024c59338^{commit}` succeeds.
-Alternatively, intentionally update the title's submodule gitlink to a reviewed
-and tested framework commit, with the compatibility change documented and
-validated. Until one of those happens, creating an Xcode target or bridge would
-require guessing at framework internals and could silently break Windows or
-rollback.
+These findings establish the framework API baseline, not an iOS implementation
+or a successful build. Continue with the platform-neutral runtime boundary,
+then the Objective-C++ bridge, Swift/UIKit shell, iOS toolchain and device tests.
