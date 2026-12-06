@@ -37,10 +37,16 @@ An iOS port therefore needs a host/platform integration in addition to a build-s
 - `build-requirements.txt` delegates to `tools/owner_ssb64/requirements-build.txt`; the README identifies the framework scripts `snesrecomp/tools/build_game.py` and `package_game.py` as the normal build/package route.
 - The existing `.github/workflows/native-coop.yml` is a Linux portable-core/storage test workflow. It is not an iOS build.
 
-**Not yet verified**
-- Whether the pinned framework CMake helper supports an iOS toolchain, static SDL, Metal, signing, or an iOS bundle.
-- Whether all transitive dependencies build for arm64 iOS and simulator architectures.
-- Whether the project has any framework-level iOS host work outside this repository.
+**Verified against the exact `snesrecomp` gitlink revision `635c5581204c82a959c193128c61ab6024c59338`**
+- `cmake/SnesGame.cmake` creates an executable for non-Android platforms, links the shared runner, calls `snesrecomp_target_sdl()`, and unconditionally calls `snesrecomp_target_desktop_host()`.
+- `runner/runner.cmake` defines that desktop-host helper. It adds `runner/src/desktop/host_main.c`, desktop configuration, post-mortem support, and (unless the GLES2-only switch is selected) the desktop OpenGL presenter. Its only mobile-specific branch is `ANDROID`, which adds `android_host.c` and `android_present.c`; there is no iOS branch in this helper.
+- The framework's `runner/src/desktop/host_main.h` exposes `SnesDesktopHostGame` and `snesrecomp_desktop_main()`. The game shim's current call to that entry point is therefore coupled to the desktop host contract.
+- The game repository pins this exact framework revision as a gitlink. Files under `snesrecomp/` must be changed in a framework fork and the game repository's gitlink updated; adding ordinary files beneath that path in the game repository would not change the checked-out submodule.
+
+**Still to verify on the actual iOS toolchain**
+- Whether the pinned SDL3 release/configuration, renderer dependencies, and all transitive dependencies compile for arm64 iOS device and simulator.
+- Whether the existing SDL presenter can be retained behind an iOS-specific host, or whether a Metal presenter is required.
+- Whether the launcher, file/resource APIs, audio output, and controller APIs behave correctly in an iOS app bundle and sandbox.
 
 **iOS work**
 - Establish an explicit iOS CMake/Xcode configuration and target (or a framework-supported iOS app target).
@@ -127,6 +133,10 @@ An iOS port therefore needs a host/platform integration in addition to a build-s
 The title manifest has `"netplay": true`, and the framework has rollback-related APIs/documentation at its own revision, but this audit has not verified that the current SMW native co-op mode is wired to a complete rollback netplay session. `src/smw_replay.c` is a diagnostic replay recorder: it records selected RAM/CPU/APU/PPU observation parts and settings; that is not a complete rollback snapshot contract.
 
 Do not treat replay recording, the native co-op simulation, or a manifest capability flag as proof of working online rollback. First establish an iOS host and deterministic local frame/input boundary. Then inspect the exact pinned framework rollback API and the title's state serialization, side effects, audio suppression, resimulation, and network-session integration. Require two-device soak tests before calling it supported.
+
+
+
+See [IOS_IMPLEMENTATION_PLAN.md](../../docs/IOS_IMPLEMENTATION_PLAN.md) for the framework/game repository split, proposed host seam, and implementation acceptance gates.
 
 ## Recommended milestones
 
