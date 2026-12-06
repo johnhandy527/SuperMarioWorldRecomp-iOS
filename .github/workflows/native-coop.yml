@@ -50,8 +50,8 @@ jobs:
           update: true
           install: mingw-w64-x86_64-gcc
       - name: Compile and run native co-op snapshot tests
-        shell: msys2 {0}
+        shell: pwsh
         run: python tools/test_native_coop.py
       - name: Compare two independent Windows process digests
-        shell: msys2 {0}
+        shell: pwsh
         run: python tools/test_coop_deterministic_processes.py
