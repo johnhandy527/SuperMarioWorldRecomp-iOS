@@ -70,3 +70,11 @@ release/
 # from third_party/SMWDisX, and the asar built from third_party/asar.
 # Both are reproducible from the pins by tools/ingest_smwdisx.py.
 _smw_build/
+
+# iPadOS/Xcode local development artifacts
+ios/Config/PersonalTeam.xcconfig
+ios/DerivedData/
+ios/build/
+*.xcuserstate
+*.ipa
+*.xcarchive
