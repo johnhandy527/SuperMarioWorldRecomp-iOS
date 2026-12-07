@@ -13,7 +13,9 @@ and reports transport stalls without advancing simulation. It also registers
 a complete rollback replay callback that runs the SMW raster/IRQ pass with
 pixels suppressed. The game's existing
 `state_save_extra`, `state_load_extra`, snapshot identity and preflight hooks
-remain the source of truth for co-op rollback state. The caller must wait for
+remain the source of truth for co-op rollback state. The native app must call `smw_ios_game_configure()` with the selected ROM before
+asking `snesrecomp_ios_game()` for the descriptor; the descriptor intentionally
+returns NULL until a ROM is configured. The caller must wait for
 `smw_ios_game_netplay_ready()` before starting a two-player rollback session.
 
 Current status: **no Xcode project or iOS app target exists yet**. The checked-in
@@ -58,7 +60,9 @@ This repository currently builds a desktop-oriented C/C++ executable through
 CMake. The settings above do not create an iOS app bundle, launch screen,
 native lifecycle, or IPA. The next required engineering step is to add the UIKit/Metal host and Xcode
 app target, connect its ROM document picker and lifecycle to
-`smw_ios_game_configure()` and `snesrecomp_ios_host_start()`, then implement
+`smw_ios_game_configure()` and `snesrecomp_ios_host_start()` (the current SDL
+callback entry has no ROM-picker integration and therefore cannot launch the
+configured game by itself), then implement
 native rendering/audio and the actual iOS netplay transport/session lifecycle
 before building and testing on physical iPads.
 
