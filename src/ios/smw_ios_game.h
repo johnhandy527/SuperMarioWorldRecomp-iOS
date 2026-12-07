@@ -23,6 +23,9 @@ int smw_ios_game_configure(uint8_t *rom, size_t rom_size, const char *rom_path,
 /* True only after the two-player native co-op roster is selected and the
  * rollback replay callback has been registered for this machine. */
 int smw_ios_game_netplay_ready(void);
+/* Configure the per-device JSONL rollback trace in the app's Documents directory. */
+void smw_ios_game_configure_telemetry(const char *path, const char *role,
+                                      const char *session_id);
 int smw_ios_game_start_direct_ip_netplay(int is_host, const char *peer_host, uint16_t tcp_port);
 void smw_ios_game_stop_direct_ip_netplay(void);
 int smw_ios_game_netplay_connected(void);
