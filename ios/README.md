@@ -4,11 +4,14 @@ This directory is reserved for the native Apple-platform host. The desktop
 entry point and engine remain authoritative; iOS work must be additive.
 
 The SMW-specific C descriptor now lives in `src/ios/smw_ios_game.c`. It
-accepts caller-owned ROM bytes and a filesystem path, boots the registered
-`kSmwGameInfo` through the shared engine entry point, enables the native
-two-player co-op runtime, and routes two player input masks into
-`RtlRunFrame`. It also registers a complete rollback replay callback that
-runs the SMW raster/IRQ pass with pixels suppressed. The game's existing
+accepts caller-owned ROM bytes and a filesystem path, verifies the ROM identity,
+boots the registered `kSmwGameInfo` through the shared engine entry point,
+enables the native two-player co-op runtime, and routes offline input masks
+into `RtlRunFrame`. Once a netplay session is started, it stages the local
+seat, uses the framework's real admission/published-input/finish-frame path,
+and reports transport stalls without advancing simulation. It also registers
+a complete rollback replay callback that runs the SMW raster/IRQ pass with
+pixels suppressed. The game's existing
 `state_save_extra`, `state_load_extra`, snapshot identity and preflight hooks
 remain the source of truth for co-op rollback state. The caller must wait for
 `smw_ios_game_netplay_ready()` before starting a two-player rollback session.
