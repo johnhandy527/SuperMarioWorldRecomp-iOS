@@ -52,10 +52,32 @@ if(SNESRECOMP_SELECTED_EXECUTABLE STREQUAL "SuperMarioWorldCoopSNESRecomp")
     list(APPEND SMW_TITLE_SOURCES src/coop_patch.c)
     list(APPEND SMW_DEFINITIONS SMW_COOP_BUILD=1)
 endif()
-snesrecomp_add_game(${SMW_TARGET} TIER2 METADATA "${SMW_METADATA}"
-    SOURCES ${SMW_TITLE_SOURCES} ${SMW_OVERRIDE_SOURCES}
-    DEFINITIONS ${SMW_DEFINITIONS}
-    IDENTITY_SOURCES src/main.c src/smw_replay.c)
+
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    # The iOS archive is a static game/runtime library consumed by the native
+    # UIKit app target. Never compile the desktop process entry point into it.
+    set(SMW_IOS_TITLE_SOURCES ${SMW_TITLE_SOURCES})
+    list(REMOVE_ITEM SMW_IOS_TITLE_SOURCES src/main.c)
+    string(JSON SMW_IOS_CFG_DIR ERROR_VARIABLE _smw_no_cfg_dir
+        GET "${SMW_METADATA}" cfg_dir)
+    if(_smw_no_cfg_dir)
+        set(SMW_IOS_CFG_DIR "${CMAKE_CURRENT_SOURCE_DIR}/recomp")
+    else()
+        set(SMW_IOS_CFG_DIR "${CMAKE_CURRENT_SOURCE_DIR}/${SMW_IOS_CFG_DIR}")
+    endif()
+    snesrecomp_add_ios_game(${SMW_TARGET}
+        METADATA "${SMW_METADATA}"
+        CFG_DIR "${SMW_IOS_CFG_DIR}"
+        SOURCES ${SMW_IOS_TITLE_SOURCES} ${SMW_OVERRIDE_SOURCES}
+        DEFINITIONS ${SMW_DEFINITIONS})
+else()
+    # Preserve the established desktop executable, SDL host, launcher,
+    # content staging, and build-identity behavior without modification.
+    snesrecomp_add_game(${SMW_TARGET} TIER2 METADATA "${SMW_METADATA}"
+        SOURCES ${SMW_TITLE_SOURCES} ${SMW_OVERRIDE_SOURCES}
+        DEFINITIONS ${SMW_DEFINITIONS}
+        IDENTITY_SOURCES src/main.c src/smw_replay.c)
+endif()
 if(SMW_TARGET STREQUAL "SuperMarioWorldCoopSNESRecomp")
     snesrecomp_target_content_packs(${SMW_TARGET})
 endif()
