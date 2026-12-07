@@ -221,8 +221,14 @@ static int16_t g_smwAudioScratch[8192 * 2];
       [strongSelf tryStartDirectIPNetplay];
     } else {
       [strongSelf.joinGameButton setEnabled:YES];
-      if (strongSelf.directIPRole == 1 && strongSelf.directIPNetplayStarted)
-        [strongSelf stopDirectIPNetplayWithMessage:@"The host peer disconnected; the game returned to offline mode."];
+      if (strongSelf.directIPRole == 1) {
+        if (strongSelf.directIPNetplayStarted)
+          [strongSelf stopDirectIPNetplayWithMessage:@"The host peer disconnected; the game returned to offline mode."];
+        else {
+          strongSelf.directIPRole = 0;
+          strongSelf.directIPPeerAddress = nil;
+        }
+      }
     }
   };
   self.directIPClient.statusHandler = ^(BOOL connected, NSString *message) {
@@ -235,8 +241,13 @@ static int16_t g_smwAudioScratch[8192 * 2];
       strongSelf.directIPRole = 2;
       strongSelf.directIPPeerAddress = [strongSelf.hostAddressField.text copy];
       [strongSelf tryStartDirectIPNetplay];
-    } else if (strongSelf.directIPRole == 2 && strongSelf.directIPNetplayStarted) {
-      [strongSelf stopDirectIPNetplayWithMessage:@"The TCP host connection closed; the game returned to offline mode."];
+    } else if (strongSelf.directIPRole == 2) {
+      if (strongSelf.directIPNetplayStarted)
+        [strongSelf stopDirectIPNetplayWithMessage:@"The TCP host connection closed; the game returned to offline mode."];
+      else {
+        strongSelf.directIPRole = 0;
+        strongSelf.directIPPeerAddress = nil;
+      }
     }
   };
 
@@ -417,7 +428,7 @@ static int16_t g_smwAudioScratch[8192 * 2];
   if (self.directIPClient.isConnected) {
     [self.directIPClient disconnect];
     [self.joinGameButton setTitle:@"Join Game" forState:UIControlStateNormal];
-    [self setStatus:@"Disconnected from the direct-IP host."];
+    [self stopDirectIPNetplayWithMessage:@"Disconnected from the direct-IP host."];
     return;
   }
   NSString *host = self.hostAddressField.text ?: @"";
