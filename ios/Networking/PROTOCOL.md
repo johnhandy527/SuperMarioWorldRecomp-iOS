@@ -1,6 +1,6 @@
 # Direct IP control-channel handshake (v1)
 
-This first milestone defines the client-side TCP join handshake. The default UI destination is `192.168.1.100:24872`, but users may edit both fields.
+This protocol defines the direct-IP TCP control handshake and its paired framework UDP gameplay session. The default UI destination is `192.168.1.100:24872`, but users may edit both fields.
 
 ## Wire format
 
@@ -13,15 +13,15 @@ UTF-8, one newline-terminated ASCII control line per message:
    - `SMWNET/1 REJECT <reason>\n`
 4. Client rejects unknown responses, responses larger than 1024 bytes, and handshakes that do not complete within 10 seconds.
 
-The connection remains open after acceptance as a future session-control channel. This version does not define UDP input packets, game identity negotiation, player assignment, state synchronization, or rollback traffic. Those must be added before the connection can be treated as online gameplay.
+The TCP connection remains open as the session-control channel. After both devices have booted the same compatible game, they start the framework's RNet UDP transport on TCP port + 1. RNet owns input packets, compatibility checks, frame admission, and rollback traffic; this app does not define a second gameplay packet format.
 
 ## Current implementation boundary
 
-`SMWDirectIPClient` is the iOS join-side TCP client only. A matching host listener is not included in this change. The app can attempt the specified connection and report the actual socket/handshake result; it cannot complete an accepted join until a compatible host implementation is running.
+`SMWDirectIPClient` and `SMWDirectIPHost` implement the TCP control channel. The host accepts one peer and the guest receives an explicit accept/reject result. The control handshake alone is not proof of gameplay connectivity; the UDP RNet session must also reach its running state.
 
 ## Host behavior
 
-The iPadOS host binds TCP port `24872` by default on its available network interfaces. It accepts one peer at a time. A valid join request receives `SMWNET/1 ACCEPT\\n`; a second peer receives `SMWNET/1 REJECT BUSY\\n`. Invalid, oversized, and 10-second timed-out requests receive a `REJECT` response before the host closes that connection. The host listener is independent of the game simulation at this stage; it does not exchange gameplay packets.
+The iPadOS host binds the configured TCP port (default `24872`) on available interfaces and accepts one peer at a time. A valid join request receives `SMWNET/1 ACCEPT\\n`; a second peer receives `SMWNET/1 REJECT BUSY\\n`. Invalid, oversized, and 10-second timed-out requests are rejected. After the game is initialized, the host binds UDP on TCP port + 1 (default `24873`) and learns the guest endpoint from the first valid RNet packet. The guest binds an ephemeral local UDP port and dials the host's paired UDP port.
 
 
 ## UDP gameplay transport and rollback
