@@ -26,6 +26,7 @@
 @property(nonatomic, strong) SMWDirectIPHost *directIPHost;
 @property(nonatomic, strong) UIButton *hostGameButton;
 @property(nonatomic, strong) UIButton *traceExportButton;
+@property(nonatomic, copy) NSString *traceExportPath;
 @property(nonatomic, strong) AVAudioEngine *audioEngine;
 @property(nonatomic, strong) AVAudioSourceNode *audioSource;
 @property(nonatomic, strong) NSMutableArray<UIButton *> *touchButtons;
@@ -558,6 +559,7 @@ static int16_t g_smwAudioScratch[8192 * 2];
   NSString *documents = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory,
       NSUserDomainMask, YES).firstObject;
   NSString *tracePath = [documents stringByAppendingPathComponent:traceName];
+  self.traceExportPath = tracePath;
   smw_ios_game_configure_telemetry(tracePath.UTF8String, roleName.UTF8String, @"1");
   [self.traceExportButton setTitle:[NSString stringWithFormat:@"Export %@ Trace",
       self.directIPRole == 1 ? @"Host" : @"Guest"] forState:UIControlStateNormal];
@@ -585,15 +587,12 @@ static int16_t g_smwAudioScratch[8192 * 2];
 }
 
 - (void)exportRollbackTrace {
-  NSString *roleName = self.directIPRole == 1 ? @"host" : @"guest";
-  NSString *traceName = [NSString stringWithFormat:@"%@-rollback-trace.jsonl", roleName];
-  NSString *documents = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory,
-      NSUserDomainMask, YES).firstObject;
-  NSURL *traceURL = [NSURL fileURLWithPath:[documents stringByAppendingPathComponent:traceName]];
-  if (![NSFileManager.defaultManager fileExistsAtPath:traceURL.path]) {
+  if (!self.traceExportPath.length ||
+      ![NSFileManager.defaultManager fileExistsAtPath:self.traceExportPath]) {
     [self setStatus:@"No rollback trace has been written yet. Start a UDP session first."];
     return;
   }
+  NSURL *traceURL = [NSURL fileURLWithPath:self.traceExportPath];
   UIActivityViewController *activity =
       [[UIActivityViewController alloc] initWithActivityItems:@[traceURL]
                                         applicationActivities:nil];
