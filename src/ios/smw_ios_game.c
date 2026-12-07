@@ -87,9 +87,7 @@ static int smw_ios_start(void *opaque) {
     return -1;
   }
 
-#if SNESRECOMP_ENABLE_LUA
   smw_game_runtime_rom_loaded(ctx->rom, ctx->rom_size);
-#endif
 
   /* This is the dedicated two-player iOS build: activate the same native SMW
    * co-op runtime that the desktop plugin activates before machine startup. */
