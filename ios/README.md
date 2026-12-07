@@ -1,7 +1,7 @@
 # Native iOS / iPadOS host implementation
 
 The desktop entry point and engine remain authoritative; iOS work is additive.
-The iOS application has a CMake \x60SMWRecompIOS\x60 bundle target. On macOS,
+The iOS application has a CMake `SMWRecompIOS` bundle target. On macOS,
 CMake's Xcode generator creates the Xcode project and scheme alongside the
 native game/runtime static-library target.
 
@@ -9,9 +9,9 @@ native game/runtime static-library target.
 
 The Xcode app target consists of:
 
-- \x60ios/App/main.m\x60 and the UIKit application delegate / game view controller.
-- The CAMetalLayer renderer in \x60ios/Renderer/\x60.
-- The SMW-specific iOS game descriptor in \x60src/ios/\x60.
+- `ios/App/main.m` and the UIKit application delegate / game view controller.
+- The CAMetalLayer renderer in `ios/Renderer/`.
+- The SMW-specific iOS game descriptor in `src/ios/`.
 - The framework's native iOS host loop and shared engine static library.
 - UIKit, Metal, QuartzCore, and UniformTypeIdentifiers framework linkage.
 
@@ -23,7 +23,7 @@ Uniform Type Identifiers. The desktop executable path is unchanged.
 
 From the repository root on a Mac with Xcode and CMake installed:
 
-\x60\x60\x60sh
+```sh
 cmake -S . -B build-ios-xcode -G Xcode \\
   -DCMAKE_SYSTEM_NAME=iOS \\
   -DCMAKE_OSX_SYSROOT=iphoneos \\
@@ -42,7 +42,7 @@ xcodebuild -project build-ios-xcode/SuperMarioWorldSNESRecomp.xcodeproj \\
   -scheme SMWRecompIOS -configuration Release -sdk iphoneos \\
   -destination 'generic/platform=iOS' \\
   -archivePath "$PWD/SMWRecompIOS.xcarchive" archive
-\x60\x60\x60
+```
 
 For a local device archive, select your Apple Account's **Personal Team** in
 Xcode Signing & Capabilities, replace the example bundle identifier with one
