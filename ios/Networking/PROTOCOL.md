@@ -18,3 +18,7 @@ The connection remains open after acceptance as a future session-control channel
 ## Current implementation boundary
 
 `SMWDirectIPClient` is the iOS join-side TCP client only. A matching host listener is not included in this change. The app can attempt the specified connection and report the actual socket/handshake result; it cannot complete an accepted join until a compatible host implementation is running.
+
+## Host behavior
+
+The iPadOS host binds TCP port `24872` by default on its available network interfaces. It accepts one peer at a time. A valid join request receives `SMWNET/1 ACCEPT\\n`; a second peer receives `SMWNET/1 REJECT BUSY\\n`. Invalid, oversized, and 10-second timed-out requests receive a `REJECT` response before the host closes that connection. The host listener is independent of the game simulation at this stage; it does not exchange gameplay packets.
