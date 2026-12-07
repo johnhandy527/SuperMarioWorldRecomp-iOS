@@ -17,6 +17,7 @@
 #include "mod_runtime.h"
 #include "foreign_controller.h"
 #include "post_mortem.h"
+#include "smw_game_runtime.h"
 #include <stdio.h>
 #include <string.h>
 #ifdef SMW_COOP_BUILD
@@ -41,11 +42,8 @@ static const SnesHostLobbyOpts *lobby_options(void) {
 extern const RtlGameInfo kSmwGameInfo;
 extern const SnesReplaySessionGame kSmwReplaySession;
 extern void SmwRendererInstallHooks(void);
-static bool storage_ready;
 static char legacy_msu1_dir[2048];
 static bool legacy_msu1_enabled;
-static int read_sram(void) {return storage_ready;}
-static int write_sram(void) {return !SmwCoopEnabled();}
 static void migrate_music(void) {
   if(!legacy_msu1_dir[0])return;
   const char *package="super-mario-world.enhancement.msu1";
@@ -70,69 +68,24 @@ static struct SpcPlayer *create_spc(void) {
   smw_falcon_presentation_audio_ready();
   return SmwSpcPlayer_Create();
 }
-static void rom_loaded(const uint8_t *rom,size_t size) {
-#if SNESRECOMP_ENABLE_LUA
-  smw_fire_stream_init(g_ram,rom,(uint32_t)size);
-#else
-  (void)rom; (void)size;
-#endif
-}
-static void crash_section(FILE *file) {
-  fprintf(file,"  \"smw\": {\"mode\": %u, \"init\": [%u,%u], \"sprites\": [",g_ram[0x100],g_ram[0x18000],g_ram[0x18001]);
-  for(int i=0;i<12;++i)fprintf(file,"%s%u",i?",":"",g_ram[0x9e + i]);
-  fputs("], \"status\": [",file);
-  for(int i=0;i<12;++i)fprintf(file,"%s%u",i?",":"",g_ram[0x14c8+i]);
-  fputs("]},\n",file);
-}
-static void ready(void) {
-  recomp_post_mortem_set_game_section(crash_section);
-  if(SmwCoopEnabled() && snes_foreign_active())
-    Die("Native co-op cannot run with a character replacement. Choose Mario or turn native co-op off.");
-
-#ifdef SMW_COOP_BUILD
-  /* Only the default root: a replay keeps its own sandbox. */
-  if(!strcmp(RtlSaveRoot(),"saves")) {RtlSetSaveRoot("saves/ips-coop");RtlEnsureSaveDir();}
-  g_smw_video.enabled=false;
-#endif
-  SmwRendererInstallHooks();
-  if(!SmwCoopInstallHooks()) Die("Unable to install native co-op guest hooks");
-  storage_ready=SmwCoopPrepareStorage();
-#if SNESRECOMP_ENABLE_LUA
-  lua_bridge_set_game_command_handler(smw_fire_stream_command);
-#endif
-}
-static void reset(void) { SmwCoopResetSession(); SmwRendererResetScene(); }
-static void stop(void) {
-  if(SmwCoopEnabled()) SmwCoopStorageShutdown(SmwCoopStorageSelected());
-}
+static void rom_loaded(const uint8_t *rom,size_t size) { smw_game_runtime_rom_loaded(rom,size); }
+static void ready(void) { smw_game_runtime_machine_ready(); }
+static void reset(void) { smw_game_runtime_reset(); }
+static void stop(void) { smw_game_runtime_shutdown(); }
 static void prepare(int dw,int dh,int *w,int *h) {
   g_smw_viewport=SmwCalculateViewport(&g_smw_video,dw,dh,
       SnesDisplayAspect_Clamp(g_config.display_aspect));
   SmwReplayViewport(&g_smw_viewport);
   *w=g_smw_viewport.width; *h=224;
 }
-static void begin_raster(unsigned frame) {
-  (void)frame; smw_falcon_presentation_prepare_ppu(g_ppu);
-}
-static void end_raster(const uint8_t *pixels,unsigned frame) {
-  (void)pixels; (void)frame; SnesReplaySessionRendered();
-}
+static void begin_raster(unsigned frame) { smw_game_runtime_begin_sim_frame(frame); }
+static void end_raster(const uint8_t *pixels,unsigned frame) { smw_game_runtime_end_sim_frame(pixels,frame); }
 static int draw(uint8_t *dst,size_t pitch,const uint8_t *stock,int w,int h,double alpha) {
-  (void)alpha;
-  if(g_smw_video.enabled) SmwRendererDraw(dst,pitch,stock);
-  else for(int y=0;y<h;++y) memcpy(dst+y*pitch,stock+y*256*4,256*4);
-  smw_falcon_presentation_present(dst,pitch,w,h);
-  if(g_smw_video.enabled) SmwRendererDiagnostics(stock,dst,pitch);
-#if SNESRECOMP_ENABLE_LUA
-  smw_fire_stream_draw(g_ppu,dst,pitch,w,h);
-#endif
-  return 1;
+  return smw_game_runtime_draw_frame(dst,pitch,stock,w,h,alpha);
 }
 static void after(const SnesDesktopHostFrameStats *stats) {
-  (void)stats; /* The shared replay host reports audio once per real frame. */
-#if SNESRECOMP_ENABLE_LUA
-  smw_fire_stream_tick();
-#endif
+  (void)stats;
+  smw_game_runtime_after_frame();
 }
 static int base_width(int width) { (void)width; return (int)(g_smw_viewport.aspect*224+0.5); }
 static void viewport(int w,int h,int dw,int dh,SnesDisplayViewport *out) {
@@ -147,7 +100,7 @@ int main(int argc,char **argv) {
   static const char *const required_mods[]={"super-mario-world.gameplay.native-coop",NULL};
   const SnesDesktopHostGame game={
     .required_mod_packages=required_mods,
-    .mods_initialized=migrate_music,.sram_read_allowed=read_sram,.sram_write_allowed=write_sram,
+    .mods_initialized=migrate_music,.sram_read_allowed=smw_game_runtime_sram_read_allowed,.sram_write_allowed=smw_game_runtime_sram_write_allowed,
 #ifdef SMW_COOP_BUILD
     .display_name="Super Mario World Co-op",.window_title="Super Mario World Co-op",
     .launcher_title="Super Mario World Co-op",
