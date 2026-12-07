@@ -101,3 +101,17 @@ The app declares `NSLocalNetworkUsageDescription` for iOS local-network privacy.
 The **Host Game** control starts a single-peer TCP listener on the configured port (default `24872`) using Network.framework. It accepts the matching `SMWNET/1 JOIN` line and responds with `SMWNET/1 ACCEPT`. Additional peers are rejected as busy; malformed, oversized, and timed-out handshakes are rejected. The host can stop listening from the same control.
 
 This is still only a TCP control-plane connection. It does not yet carry player inputs, UDP datagrams, or rollback state, and a successful accept is not proof of playable online co-op.
+
+
+## Direct-IP UDP gameplay and rollback
+
+After both devices complete the TCP control handshake and boot the same
+compatible game, the iOS adapter starts the framework's RNet LAN session:
+TCP port 24872 is paired with UDP port 24873. The host binds the UDP port and
+accepts the first valid peer packet; the guest dials the host and uses an
+ephemeral local UDP port. Host and guest are assigned simulation seats 0 and 1.
+The iOS frame callback continues to use the framework's admission/published
+input/finish-frame facade and the registered SMW rollback replay callback.
+The UI reports when the UDP peer is running and whether rollback is active or
+the framework has fallen back to delay-sync. This direct-IP path is LAN-only;
+it does not provide internet NAT traversal.
