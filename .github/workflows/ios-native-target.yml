@@ -5,6 +5,7 @@ on:
     branches: [ios/native-lifecycle-renderer]
     paths:
       - "CMakeLists.txt"
+      - "ios/**"
       - ".github/workflows/ios-native-target.yml"
       - "src/**"
       - "overrides/**"
@@ -13,6 +14,7 @@ on:
   pull_request:
     paths:
       - "CMakeLists.txt"
+      - "ios/**"
       - ".github/workflows/ios-native-target.yml"
       - "src/**"
       - "overrides/**"
