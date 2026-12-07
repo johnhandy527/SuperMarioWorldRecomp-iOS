@@ -16,6 +16,10 @@
 #include "smw_replay.h"
 #include "mods/falcon/smw_falcon_presentation_runtime.h"
 
+#if defined(SNESRECOMP_NET)
+#include "netplay/snes_netplay.h"
+#endif
+
 #if defined(SNESRECOMP_NET_ROLLBACK)
 #include "netplay/snes_netplay_rb.h"
 #endif
@@ -112,17 +116,7 @@ static int smw_ios_start(void *opaque) {
   return 0;
 }
 
-static int smw_ios_run_frame(void *opaque, uint32_t player1, uint32_t player2) {
-  SmwIOSGameContext *ctx = (SmwIOSGameContext *)opaque;
-  if (!ctx || !ctx->started || !ctx->machine)
-    return SNES_IOS_FRAME_ERROR;
-
-  uint32_t word = SnesInputPackSeat((uint16_t)(player1 & SNES_INPUT_SEAT_MASK), 0) |
-      SnesInputPackSeat((uint16_t)(player2 & SNES_INPUT_SEAT_MASK), 1) |
-      (3u << 30);
-  if (!snesrecomp_host_engine_run_frame(word))
-    return SNES_IOS_FRAME_STALLED;
-
+static void smw_ios_complete_raster_frame(void) {
   /* draw_ppu_frame is the guest raster pass: SMW's H/V IRQ and HDMA work must
    * run once per simulated frame even before the native surface is presented. */
   smw_falcon_presentation_prepare_ppu(g_ppu);
@@ -132,6 +126,41 @@ static int smw_ios_run_frame(void *opaque, uint32_t player1, uint32_t player2) {
 #if SNESRECOMP_ENABLE_LUA
   smw_fire_stream_tick();
 #endif
+}
+
+static int smw_ios_run_frame(void *opaque, uint32_t player1, uint32_t player2) {
+  SmwIOSGameContext *ctx = (SmwIOSGameContext *)opaque;
+  if (!ctx || !ctx->started || !ctx->machine)
+    return SNES_IOS_FRAME_ERROR;
+
+#if defined(SNESRECOMP_NET)
+  if (snes_netplay_active()) {
+    /* Each peer contributes the locally assigned virtual controller. The
+     * netplay facade resolves both seats, publishes them, and selects either
+     * delay admission or the rollback driver's admit path. */
+    int local_player = snes_netplay_input_player();
+    uint32_t local_word = local_player == 1 ? player2 : player1;
+    snes_netplay_stage_local((uint16_t)(local_word & 0x0fffu));
+    if (!snes_netplay_poll_admit())
+      return SNES_IOS_FRAME_STALLED;
+
+    uint32_t network_word = snes_netplay_published_inputs() |
+        snes_netplay_active_mask();
+    if (!snesrecomp_host_engine_run_frame(network_word))
+      return SNES_IOS_FRAME_ERROR; /* an admitted network tick may not be dropped */
+
+    smw_ios_complete_raster_frame();
+    snes_netplay_finish_frame();
+    return SNES_IOS_FRAME_ADVANCED;
+  }
+#endif
+
+  uint32_t word = SnesInputPackSeat((uint16_t)(player1 & SNES_INPUT_SEAT_MASK), 0) |
+      SnesInputPackSeat((uint16_t)(player2 & SNES_INPUT_SEAT_MASK), 1) |
+      (3u << 30);
+  if (!snesrecomp_host_engine_run_frame(word))
+    return SNES_IOS_FRAME_STALLED;
+  smw_ios_complete_raster_frame();
   return SNES_IOS_FRAME_ADVANCED;
 }
 
