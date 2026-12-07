@@ -58,8 +58,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     # UIKit app target. Never compile the desktop process entry point into it.
     set(SMW_IOS_TITLE_SOURCES ${SMW_TITLE_SOURCES})
     list(REMOVE_ITEM SMW_IOS_TITLE_SOURCES src/main.c)
+    file(READ "${SMW_METADATA}" _smw_metadata_json)
     string(JSON SMW_IOS_CFG_DIR ERROR_VARIABLE _smw_no_cfg_dir
-        GET "${SMW_METADATA}" cfg_dir)
+        GET "${_smw_metadata_json}" cfg_dir)
     if(_smw_no_cfg_dir)
         set(SMW_IOS_CFG_DIR "${CMAKE_CURRENT_SOURCE_DIR}/recomp")
     else()
