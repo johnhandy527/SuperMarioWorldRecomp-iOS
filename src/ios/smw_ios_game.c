@@ -16,6 +16,7 @@
 #include "smw_renderer.h"
 #include "smw_replay.h"
 #include "mods/falcon/smw_falcon_presentation_runtime.h"
+#include "ios/Renderer/SMWMetalRenderer.h"
 
 #if defined(SNESRECOMP_NET)
 #include "netplay/snes_netplay.h"
@@ -43,6 +44,7 @@ typedef struct SmwIOSGameContext {
 } SmwIOSGameContext;
 
 static SmwIOSGameContext g_smw_ios_context;
+static uint8_t g_smw_ios_pixels[256u * 224u * 4u];
 
 #ifdef SMW_COOP_BUILD
 #define SMW_IOS_DISPLAY_NAME "Super Mario World Co-op"
@@ -169,7 +171,7 @@ static int smw_ios_run_frame(void *opaque, uint32_t player1, uint32_t player2) {
   return SNES_IOS_FRAME_ADVANCED;
 }
 
-static void smw_ios_stop(void *opaque) {
+static void smw_ios_present(void *opaque) {\n  (void)opaque;\n  if (g_ppu && g_ppu->renderBuffer)\n    smw_ios_metal_renderer_present(g_ppu->renderBuffer, 256, 224, g_ppu->renderPitch);\n}\n\nstatic void smw_ios_stop(void *opaque) {
   SmwIOSGameContext *ctx = (SmwIOSGameContext *)opaque;
   if (!ctx || !ctx->started)
     return;
