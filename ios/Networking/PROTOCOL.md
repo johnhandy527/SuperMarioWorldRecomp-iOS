@@ -22,3 +22,17 @@ The connection remains open after acceptance as a future session-control channel
 ## Host behavior
 
 The iPadOS host binds TCP port `24872` by default on its available network interfaces. It accepts one peer at a time. A valid join request receives `SMWNET/1 ACCEPT\\n`; a second peer receives `SMWNET/1 REJECT BUSY\\n`. Invalid, oversized, and 10-second timed-out requests receive a `REJECT` response before the host closes that connection. The host listener is independent of the game simulation at this stage; it does not exchange gameplay packets.
+
+
+## UDP gameplay transport and rollback
+
+The TCP control channel pairs with the framework's existing RNet direct-LAN UDP
+transport. TCP uses the configured port (default 24872); UDP uses TCP port + 1
+(default 24873). The host binds UDP on all interfaces and learns the guest
+endpoint from the first valid RNet packet. The guest binds an ephemeral local
+UDP port and dials the host's paired UDP port. Session seats are fixed: host is
+slot 0 / player 1, guest is slot 1 / player 2. Both sides start the same
+two-seat framework session with rollback requested; the existing
+`snes_netplay_poll_admit`, published-input, finish-frame, and replay-callback
+path remains authoritative. This is direct LAN transport, not internet/NAT
+traversal.
