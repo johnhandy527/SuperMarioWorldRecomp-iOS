@@ -14,14 +14,14 @@ static BOOL SMWCreatePipeline(void) {
   NSError *error = nil;
   NSString *source =
     @"#include <metal_stdlib>\n"
-     "using namespace metal;\n"
-     "struct VOut { float4 position [[position]]; float2 uv; };\n"
-     "vertex VOut smw_vertex(uint id [[vertex_id]]) {\n"
-     "  constexpr float2 p[3] = {float2(-1,-1),float2(3,-1),float2(-1,3)};\n"
-     "  constexpr float2 t[3] = {float2(0,1),float2(2,1),float2(0,-1)};\n"
-     "  VOut o; o.position=float4(p[id],0,1); o.uv=t[id]; return o; }\n"
-     "fragment float4 smw_fragment(VOut in [[stage_in]], texture2d<float> tex [[texture(0)]]) {\n"
-     "  constexpr sampler s(coord::normalized, address::clamp_to_edge, filter::nearest);\n"
+     @"using namespace metal;\n"
+     @"struct VOut { float4 position [[position]]; float2 uv; };\n"
+     @"vertex VOut smw_vertex(uint id [[vertex_id]]) {\n"
+     @"  constexpr float2 p[3] = {float2(-1,-1),float2(3,-1),float2(-1,3)};\n"
+     @"  constexpr float2 t[3] = {float2(0,1),float2(2,1),float2(0,-1)};\n"
+     @"  VOut o; o.position=float4(p[id],0,1); o.uv=t[id]; return o; }\n"
+     @"fragment float4 smw_fragment(VOut in [[stage_in]], texture2d<float> tex [[texture(0)]]) {\n"
+     @"  constexpr sampler s(coord::normalized, address::clamp_to_edge, filter::nearest);\n"
      "  return tex.sample(s,in.uv); }\n";
   id<MTLLibrary> library = [s_device newLibraryWithSource:source options:nil error:&error];
   if (!library) return NO;
