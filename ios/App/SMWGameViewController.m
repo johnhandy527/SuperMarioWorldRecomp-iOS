@@ -199,6 +199,7 @@ static int16_t g_smwAudioScratch[8192 * 2];
   [self.hostGameButton addTarget:self action:@selector(toggleDirectIPHost) forControlEvents:UIControlEventTouchUpInside];
   [self.view addSubview:self.hostGameButton];
 
+  __weak SMWGameViewController *weakSelf = self;
   self.directIPClient = [SMWDirectIPClient new];
   self.directIPHost = [SMWDirectIPHost new];
   self.directIPHost.statusHandler = ^(BOOL listening, BOOL peerConnected, NSString *message) {
@@ -210,7 +211,6 @@ static int16_t g_smwAudioScratch[8192 * 2];
     if (peerConnected) [strongSelf.joinGameButton setEnabled:NO];
     else [strongSelf.joinGameButton setEnabled:YES];
   };
-  __weak SMWGameViewController *weakSelf = self;
   self.directIPClient.statusHandler = ^(BOOL connected, NSString *message) {
     SMWGameViewController *strongSelf = weakSelf;
     if (!strongSelf) return;
