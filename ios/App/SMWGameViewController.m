@@ -36,6 +36,10 @@
 @property(nonatomic) uint8_t *romBytes;
 @property(nonatomic) BOOL hostStarted;
 @property(nonatomic) BOOL bootAttempted;
+@property(nonatomic) NSInteger directIPRole; /* 0 none, 1 host, 2 guest */
+@property(nonatomic) BOOL directIPNetplayStarted;
+@property(nonatomic) BOOL directIPNetplayReadyReported;
+@property(nonatomic, copy) NSString *directIPPeerAddress;
 @end
 
 static int16_t g_smwAudioScratch[8192 * 2];
@@ -208,8 +212,16 @@ static int16_t g_smwAudioScratch[8192 * 2];
     strongSelf.statusLabel.text = message;
     strongSelf.statusLabel.hidden = NO;
     [strongSelf.hostGameButton setTitle:(listening ? @"Stop Hosting" : @"Host Game") forState:UIControlStateNormal];
-    if (peerConnected) [strongSelf.joinGameButton setEnabled:NO];
-    else [strongSelf.joinGameButton setEnabled:YES];
+    if (peerConnected) {
+      strongSelf.directIPRole = 1;
+      strongSelf.directIPPeerAddress = nil;
+      [strongSelf.joinGameButton setEnabled:NO];
+      [strongSelf tryStartDirectIPNetplay];
+    } else {
+      [strongSelf.joinGameButton setEnabled:YES];
+      if (strongSelf.directIPRole == 1 && strongSelf.directIPNetplayStarted)
+        [strongSelf stopDirectIPNetplayWithMessage:@"The host peer disconnected; the game returned to offline mode."];
+    }
   };
   self.directIPClient.statusHandler = ^(BOOL connected, NSString *message) {
     SMWGameViewController *strongSelf = weakSelf;
@@ -217,6 +229,13 @@ static int16_t g_smwAudioScratch[8192 * 2];
     strongSelf.statusLabel.text = message;
     strongSelf.statusLabel.hidden = NO;
     [strongSelf.joinGameButton setTitle:(connected ? @"Disconnect" : @"Join Game") forState:UIControlStateNormal];
+    if (connected) {
+      strongSelf.directIPRole = 2;
+      strongSelf.directIPPeerAddress = [strongSelf.hostAddressField.text copy];
+      [strongSelf.tryStartDirectIPNetplay];
+    } else if (strongSelf.directIPRole == 2 && strongSelf.directIPNetplayStarted) {
+      [strongSelf stopDirectIPNetplayWithMessage:@"The TCP host connection closed; the game returned to offline mode."];
+    }
   };
 
   NSArray<NSString *> *labels = @[@"B", @"Y", @"Select", @"Start",
@@ -462,16 +481,13 @@ static int16_t g_smwAudioScratch[8192 * 2];
   if (![self startAudio]) NSLog(@"[SMW iOS] Game started without an audio output device.");
   self.statusLabel.hidden = YES;
   self.openRomButton.hidden = YES;
-  self.hostAddressField.hidden = YES;
-  self.hostPortField.hidden = YES;
-  self.joinGameButton.hidden = YES;
-  self.hostGameButton.hidden = YES;
   self.playerSelector.hidden = NO;
   for (UIButton *control in self.touchButtons) control.hidden = NO;
   self.displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(displayFrame:)];
   if (@available(iOS 15.0, *)) self.displayLink.preferredFrameRateRange = CAFrameRateRangeMake(60, 60, 60);
   else self.displayLink.preferredFramesPerSecond = 60;
   [self.displayLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+  [self tryStartDirectIPNetplay];
 }
 
 - (void)displayFrame:(CADisplayLink *)link {
@@ -488,6 +504,52 @@ static int16_t g_smwAudioScratch[8192 * 2];
     self.statusLabel.hidden = NO;
     self.openRomButton.hidden = YES;
   }
+  if (self.directIPNetplayStarted && !self.directIPNetplayReadyReported &&
+      smw_ios_game_netplay_connected()) {
+    self.directIPNetplayReadyReported = YES;
+    self.statusLabel.text = smw_ios_game_netplay_rollback_active()
+        ? @"UDP peer connected. The framework rollback session is active."
+        : @"UDP peer connected, but rollback did not activate; the framework is using its delay-sync fallback.";
+    self.statusLabel.hidden = NO;
+  }
+}
+
+- (void)tryStartDirectIPNetplay {
+  if (!self.hostStarted || self.directIPRole == 0 || self.directIPNetplayStarted)
+    return;
+  if (!smw_ios_game_netplay_ready()) {
+    self.statusLabel.text = @"Game startup has not finished its co-op and rollback setup yet.";
+    self.statusLabel.hidden = NO;
+    return;
+  }
+  unsigned long tcpPort = self.hostPortField.text.longLongValue;
+  if (tcpPort == 0 || tcpPort >= 65535) {
+    self.statusLabel.text = @"The TCP port must be between 1 and 65534 so its paired UDP port is available.";
+    self.statusLabel.hidden = NO;
+    return;
+  }
+  const char *peer = self.directIPRole == 2 ? self.directIPPeerAddress.UTF8String : NULL;
+  int result = smw_ios_game_start_direct_ip_netplay(
+      self.directIPRole == 1, peer, (uint16_t)tcpPort);
+  if (result != 0) {
+    self.statusLabel.text = [NSString stringWithFormat:@"Could not start the framework UDP netplay session (error %d).", result];
+    self.statusLabel.hidden = NO;
+    return;
+  }
+  self.directIPNetplayStarted = YES;
+  self.directIPNetplayReadyReported = NO;
+  self.statusLabel.text = @"TCP control accepted. Starting the framework UDP session and waiting for the peer…";
+  self.statusLabel.hidden = NO;
+}
+
+- (void)stopDirectIPNetplayWithMessage:(NSString *)message {
+  smw_ios_game_stop_direct_ip_netplay();
+  self.directIPNetplayStarted = NO;
+  self.directIPNetplayReadyReported = NO;
+  self.directIPRole = 0;
+  self.directIPPeerAddress = nil;
+  self.statusLabel.text = message;
+  self.statusLabel.hidden = NO;
 }
 
 - (void)hostDidSuspend {
@@ -506,6 +568,7 @@ static int16_t g_smwAudioScratch[8192 * 2];
 }
 
 - (void)dealloc {
+  smw_ios_game_stop_direct_ip_netplay();
   [self.directIPClient disconnect];
   [self.directIPHost stop];
   [self.displayLink invalidate];
