@@ -39,6 +39,7 @@
 @property(nonatomic) NSInteger directIPRole; /* 0 none, 1 host, 2 guest */
 @property(nonatomic) BOOL directIPNetplayStarted;
 @property(nonatomic) BOOL directIPNetplayReadyReported;
+@property(nonatomic) CFTimeInterval nextDirectIPRetryTime;
 @property(nonatomic, copy) NSString *directIPPeerAddress;
 - (void)tryStartDirectIPNetplay;
 - (void)stopDirectIPNetplayWithMessage:(NSString *)message;
@@ -517,6 +518,10 @@ static int16_t g_smwAudioScratch[8192 * 2];
     self.statusLabel.hidden = NO;
     self.openRomButton.hidden = YES;
   }
+  if (self.hostStarted && self.directIPRole != 0 && !self.directIPNetplayStarted &&
+      CACurrentMediaTime() >= self.nextDirectIPRetryTime && smw_ios_game_netplay_ready()) {
+    [self tryStartDirectIPNetplay];
+  }
   if (self.directIPNetplayStarted && !self.directIPNetplayReadyReported &&
       smw_ios_game_netplay_connected()) {
     self.directIPNetplayReadyReported = YES;
@@ -545,12 +550,14 @@ static int16_t g_smwAudioScratch[8192 * 2];
   int result = smw_ios_game_start_direct_ip_netplay(
       self.directIPRole == 1, peer, (uint16_t)tcpPort);
   if (result != 0) {
-    self.statusLabel.text = [NSString stringWithFormat:@"Could not start the framework UDP netplay session (error %d).", result];
+    self.nextDirectIPRetryTime = CACurrentMediaTime() + 1.0;
+    self.statusLabel.text = [NSString stringWithFormat:@"Could not start the framework UDP netplay session (error %d). Retrying…", result];
     self.statusLabel.hidden = NO;
     return;
   }
   self.directIPNetplayStarted = YES;
   self.directIPNetplayReadyReported = NO;
+  self.nextDirectIPRetryTime = 0;
   self.touchPlayer = 0;
   self.touchInput = 0;
   smw_ios_game_set_touch_input(0, 0);
