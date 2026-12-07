@@ -49,6 +49,7 @@ typedef struct SmwIOSGameContext {
 
 static SmwIOSGameContext g_smw_ios_context;
 static uint16_t g_smw_ios_touch_input[2];
+static uint16_t g_smw_ios_controller_input[2];
 static uint8_t g_smw_ios_pixels[256u * 224u * 4u];
 
 #ifdef SMW_COOP_BUILD
@@ -136,9 +137,13 @@ void smw_ios_game_set_touch_input(unsigned player, uint16_t buttons) {
   if (player < 2) g_smw_ios_touch_input[player] = buttons & 0x0fffu;
 }
 
+void smw_ios_game_set_controller_input(unsigned player, uint16_t buttons) {
+  if (player < 2) g_smw_ios_controller_input[player] = buttons & 0x0fffu;
+}
+
 static int smw_ios_run_frame(void *opaque, uint32_t player1, uint32_t player2) {
-  player1 |= g_smw_ios_touch_input[0];
-  player2 |= g_smw_ios_touch_input[1];
+  player1 |= g_smw_ios_touch_input[0] | g_smw_ios_controller_input[0];
+  player2 |= g_smw_ios_touch_input[1] | g_smw_ios_controller_input[1];
   SmwIOSGameContext *ctx = (SmwIOSGameContext *)opaque;
   if (!ctx || !ctx->started || !ctx->machine)
     return SNES_IOS_FRAME_ERROR;
