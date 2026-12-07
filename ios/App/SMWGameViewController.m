@@ -1,10 +1,13 @@
 #import "SMWGameViewController.h"
 #import <Metal/Metal.h>
+#import <AVFAudio/AVFAudio.h>
 #import <QuartzCore/CAMetalLayer.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import "ios/ios_host.h"
 #import "src/ios/smw_ios_game.h"
 #import "ios/Renderer/SMWMetalRenderer.h"
+#include "common_rtl.h"
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -13,13 +16,111 @@
 @property(nonatomic, strong) CADisplayLink *displayLink;
 @property(nonatomic, strong) UILabel *statusLabel;
 @property(nonatomic, strong) UIButton *openRomButton;
+@property(nonatomic, strong) AVAudioEngine *audioEngine;
+@property(nonatomic, strong) AVAudioSourceNode *audioSource;
 @property(nonatomic) SnesIOSHostState host;
 @property(nonatomic) uint8_t *romBytes;
 @property(nonatomic) BOOL hostStarted;
 @property(nonatomic) BOOL bootAttempted;
 @end
 
+static int16_t g_smwAudioScratch[8192 * 2];
+
 @implementation SMWGameViewController
+
+- (BOOL)startAudio {
+  NSError *error = nil;
+  AVAudioSession *session = AVAudioSession.sharedInstance;
+  if (![session setCategory:AVAudioSessionCategoryPlayback
+                       mode:AVAudioSessionModeDefault
+                    options:0
+                      error:&error]) {
+    NSLog(@"[SMW iOS] Audio session category failed: %@", error);
+    return NO;
+  }
+  [session setPreferredSampleRate:48000 error:nil];
+  if (![session setActive:YES error:&error]) {
+    NSLog(@"[SMW iOS] Audio session activation failed: %@", error);
+    return NO;
+  }
+
+  double rate = session.sampleRate;
+  if (rate < 8000.0 || rate > 192000.0) rate = 48000.0;
+  RtlSetAudioOutputRate((int)rate);
+  AVAudioFormat *format = [[AVAudioFormat alloc]
+      initWithCommonFormat:AVAudioPCMFormatFloat32
+                sampleRate:rate
+                  channels:2
+               interleaved:NO];
+  if (!format) return NO;
+
+  self.audioEngine = [AVAudioEngine new];
+  __weak SMWGameViewController *weakSelf = self;
+  self.audioSource = [[AVAudioSourceNode alloc] initWithFormat:format
+      renderBlock:^OSStatus(BOOL *isSilence, const AudioTimeStamp *timestamp,
+                            AVAudioFrameCount frameCount, AudioBufferList *outputData) {
+        (void)timestamp;
+        SMWGameViewController *strongSelf = weakSelf;
+        if (!strongSelf || frameCount > 8192 || outputData->mNumberBuffers < 2) {
+          for (UInt32 i = 0; i < outputData->mNumberBuffers; ++i) {
+            if (outputData->mBuffers[i].mData)
+              memset(outputData->mBuffers[i].mData, 0, outputData->mBuffers[i].mDataByteSize);
+          }
+          if (isSilence) *isSilence = YES;
+          return noErr;
+        }
+        RtlRenderAudio(g_smwAudioScratch, (int)frameCount, 2);
+        float *left = (float *)outputData->mBuffers[0].mData;
+        float *right = (float *)outputData->mBuffers[1].mData;
+        if (!left || !right) {
+          if (isSilence) *isSilence = YES;
+          return noErr;
+        }
+        for (AVAudioFrameCount i = 0; i < frameCount; ++i) {
+          left[i] = (float)g_smwAudioScratch[i * 2] / 32768.0f;
+          right[i] = (float)g_smwAudioScratch[i * 2 + 1] / 32768.0f;
+        }
+        if (isSilence) *isSilence = NO;
+        return noErr;
+      }];
+  [self.audioEngine attachNode:self.audioSource];
+  [self.audioEngine connect:self.audioSource to:self.audioEngine.mainMixerNode format:format];
+  if (![self.audioEngine startAndReturnError:&error]) {
+    NSLog(@"[SMW iOS] Audio engine start failed: %@", error);
+    [self.audioEngine stop];
+    self.audioSource = nil;
+    self.audioEngine = nil;
+    [session setActive:NO error:nil];
+    return NO;
+  }
+  return YES;
+}
+
+- (void)stopAudio {
+  [self.audioEngine stop];
+  if (self.audioSource && self.audioEngine)
+    [self.audioEngine detachNode:self.audioSource];
+  self.audioSource = nil;
+  self.audioEngine = nil;
+  [AVAudioSession.sharedInstance setActive:NO error:nil];
+}
+
+- (void)pauseAudio {
+  [self.audioEngine pause];
+  [AVAudioSession.sharedInstance setActive:NO error:nil];
+}
+
+- (void)resumeAudio {
+  NSError *error = nil;
+  AVAudioSession *session = AVAudioSession.sharedInstance;
+  if (![session setActive:YES error:&error]) {
+    NSLog(@"[SMW iOS] Audio session resume failed: %@", error);
+    return;
+  }
+  if (self.audioEngine && !self.audioEngine.isRunning &&
+      ![self.audioEngine startAndReturnError:&error])
+    NSLog(@"[SMW iOS] Audio engine resume failed: %@", error);
+}
 
 - (void)viewDidLoad {
   [super viewDidLoad];
@@ -115,6 +216,7 @@
     return;
   }
   self.hostStarted = YES;
+  if (![self startAudio]) NSLog(@"[SMW iOS] Game started without an audio output device.");
   self.statusLabel.hidden = YES;
   self.openRomButton.hidden = YES;
   self.displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(displayFrame:)];
@@ -128,6 +230,7 @@
   if (self.hostStarted && !snesrecomp_ios_host_iterate(&_host)) {
     [self.displayLink invalidate];
     self.displayLink = nil;
+    [self stopAudio];
     snesrecomp_ios_host_stop(&_host);
     self.hostStarted = NO;
     self.statusLabel.text = @"The game host stopped after a frame error. Please restart the app.";
@@ -138,9 +241,11 @@
 
 - (void)hostDidSuspend {
   if (self.hostStarted) snesrecomp_ios_host_set_active(&_host, 0);
+  [self pauseAudio];
 }
 - (void)hostWillResume {
   if (self.hostStarted) snesrecomp_ios_host_set_active(&_host, 1);
+  [self resumeAudio];
 }
 
 - (void)setStatus:(NSString *)text {
@@ -151,6 +256,7 @@
 
 - (void)dealloc {
   [self.displayLink invalidate];
+  [self stopAudio];
   if (self.hostStarted) snesrecomp_ios_host_stop(&_host);
   smw_ios_metal_renderer_shutdown();
   if (self.romBytes) free(self.romBytes);
