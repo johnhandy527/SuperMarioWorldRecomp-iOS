@@ -16,7 +16,16 @@
 #include "smw_renderer.h"
 #include "smw_replay.h"
 #include "mods/falcon/smw_falcon_presentation_runtime.h"
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#if TARGET_OS_IPHONE
 #include "ios/Renderer/SMWMetalRenderer.h"
+#define SMW_IOS_HAS_METAL_PRESENTER 1
+#endif
+#endif
+#ifndef SMW_IOS_HAS_METAL_PRESENTER
+#define SMW_IOS_HAS_METAL_PRESENTER 0
+#endif
 
 #if defined(SNESRECOMP_NET)
 #include "netplay/snes_netplay.h"
