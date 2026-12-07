@@ -23,6 +23,8 @@ int smw_ios_game_configure(uint8_t *rom, size_t rom_size, const char *rom_path,
 /* True only after the two-player native co-op roster is selected and the
  * rollback replay callback has been registered for this machine. */
 int smw_ios_game_netplay_ready(void);
+/* Framework SDL/native app entry: returns NULL until ROM configuration. */
+const SnesIOSHostGame *snesrecomp_ios_game(void);
 
 #ifdef __cplusplus
 }
