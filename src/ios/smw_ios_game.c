@@ -30,6 +30,7 @@ typedef struct SmwIOSGameContext {
   char rom_path[2048];
   Snes *machine;
   int started;
+  int rollback_callback_bound;
 } SmwIOSGameContext;
 
 static SmwIOSGameContext g_smw_ios_context;
@@ -88,6 +89,7 @@ static int smw_ios_start(void *opaque) {
    * snapshot_guard_identity and snapshot_preflight hooks. This callback adds
    * the missing complete raster tick to the framework's rollback resimulator. */
   snes_netplay_rb_set_replay_frame(smw_ios_rollback_frame);
+  ctx->rollback_callback_bound = 1;
 #endif
 
   return 0;
@@ -122,6 +124,7 @@ static void smw_ios_stop(void *opaque) {
     return;
 #if defined(SNESRECOMP_NET_ROLLBACK)
   snes_netplay_rb_set_replay_frame(NULL);
+  ctx->rollback_callback_bound = 0;
 #endif
   if (SmwCoopEnabled() && SmwCoopStorageSelected())
     SmwCoopStorageShutdown(SmwCoopStorageSelected());
@@ -153,4 +156,14 @@ int smw_ios_game_configure(uint8_t *rom, size_t rom_size, const char *rom_path,
 
   *out_game = &g_smw_ios_game;
   return 0;
+}
+
+int smw_ios_game_netplay_ready(void) {
+#if defined(SNESRECOMP_NET_ROLLBACK)
+  return g_smw_ios_context.started &&
+      g_smw_ios_context.rollback_callback_bound &&
+      SmwCoopActive() && SmwCoopPlayerCount() == 2;
+#else
+  return 0;
+#endif
 }
