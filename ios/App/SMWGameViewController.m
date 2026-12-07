@@ -1,6 +1,7 @@
 #import "SMWGameViewController.h"
 #import <Metal/Metal.h>
 #import <AVFAudio/AVFAudio.h>
+#import <GameController/GameController.h>
 #import <QuartzCore/CAMetalLayer.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import "ios/ios_host.h"
@@ -20,6 +21,7 @@
 @property(nonatomic, strong) AVAudioSourceNode *audioSource;
 @property(nonatomic, strong) NSMutableArray<UIButton *> *touchButtons;
 @property(nonatomic, strong) UISegmentedControl *playerSelector;
+@property(nonatomic, strong) NSMutableDictionary<NSNumber *, GCController *> *gameControllers;
 @property(nonatomic) uint16_t touchInput;
 @property(nonatomic) unsigned touchPlayer;
 @property(nonatomic) SnesIOSHostState host;
@@ -156,6 +158,7 @@ static int16_t g_smwAudioScratch[8192 * 2];
   NSArray<NSString *> *labels = @[@"B", @"Y", @"Select", @"Start",
       @"↑", @"↓", @"←", @"→", @"A", @"X", @"L", @"R"];
   self.touchButtons = [NSMutableArray arrayWithCapacity:12];
+  self.gameControllers = [NSMutableDictionary dictionary];
   for (NSUInteger bit = 0; bit < labels.count; ++bit) {
     UIButton *control = [UIButton buttonWithType:UIButtonTypeSystem];
     control.tag = (NSInteger)bit;
@@ -197,6 +200,13 @@ static int16_t g_smwAudioScratch[8192 * 2];
     [self.openRomButton.topAnchor constraintEqualToAnchor:self.statusLabel.bottomAnchor constant:18]
   ]];
 
+  [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(controllerDidConnect:)
+      name:GCControllerDidConnectNotification object:nil];
+  [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(controllerDidDisconnect:)
+      name:GCControllerDidDisconnectNotification object:nil];
+  for (GCController *controller in GCController.controllers)
+    [self attachController:controller];
+
   [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(hostDidSuspend)
       name:@"SMWHostDidSuspend" object:nil];
   [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(hostWillResume)
@@ -228,6 +238,50 @@ static int16_t g_smwAudioScratch[8192 * 2];
   }
   self.metalLayer.drawableSize = CGSizeMake(self.view.bounds.size.width * self.metalLayer.contentsScale,
                                              self.view.bounds.size.height * self.metalLayer.contentsScale);
+}
+
+- (void)controllerDidConnect:(NSNotification *)notification {
+  [self attachController:notification.object];
+}
+
+- (void)controllerDidDisconnect:(NSNotification *)notification {
+  GCController *controller = notification.object;
+  NSInteger player = controller.playerIndex == GCControllerPlayerIndex2 ? 1 : 0;
+  smw_ios_game_set_controller_input((unsigned)player, 0);
+  [self.gameControllers removeObjectForKey:@(player)];
+}
+
+- (void)attachController:(GCController *)controller {
+  if (!controller.extendedGamepad) return;
+  NSInteger player = self.gameControllers[@0] ? 1 : 0;
+  if (player > 1 || self.gameControllers[@(player)]) return;
+  controller.playerIndex = player == 0 ? GCControllerPlayerIndex1 : GCControllerPlayerIndex2;
+  self.gameControllers[@(player)] = controller;
+  __weak SMWGameViewController *weakSelf = self;
+  controller.extendedGamepad.valueChangedHandler =
+      ^(GCExtendedGamepad *gamepad, GCControllerElement *element) {
+    (void)element;
+    uint16_t mask = 0;
+    if (gamepad.buttonB.isPressed) mask |= 1u << 0;
+    if (gamepad.buttonY.isPressed) mask |= 1u << 1;
+    if (gamepad.buttonOptions.isPressed) mask |= 1u << 2;
+    if (gamepad.buttonMenu.isPressed) mask |= 1u << 3;
+    if (gamepad.dpad.up.isPressed) mask |= 1u << 4;
+    if (gamepad.dpad.down.isPressed) mask |= 1u << 5;
+    if (gamepad.dpad.left.isPressed) mask |= 1u << 6;
+    if (gamepad.dpad.right.isPressed) mask |= 1u << 7;
+    if (gamepad.buttonA.isPressed) mask |= 1u << 8;
+    if (gamepad.buttonX.isPressed) mask |= 1u << 9;
+    if (gamepad.leftShoulder.isPressed) mask |= 1u << 10;
+    if (gamepad.rightShoulder.isPressed) mask |= 1u << 11;
+    dispatch_async(dispatch_get_main_queue(), ^{
+      [weakSelf updateControllerMask:mask player:(unsigned)player];
+    });
+  };
+}
+
+- (void)updateControllerMask:(uint16_t)mask player:(unsigned)player {
+  smw_ios_game_set_controller_input(player, mask);
 }
 
 - (void)touchControlDown:(UIButton *)control {
