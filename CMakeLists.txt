@@ -82,6 +82,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
         ios/App/SMWAppDelegate.m
         ios/App/SMWGameViewController.m
         ios/Networking/SMWDirectIPClient.m
+        ios/Networking/SMWDirectIPHost.m
         ios/Renderer/SMWMetalRenderer.m)
     target_include_directories(SMWRecompIOS PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}"
