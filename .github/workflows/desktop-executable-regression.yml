@@ -1,0 +1,99 @@
+name: Desktop executable regression
+
+on:
+  pull_request:
+    paths:
+      - "CMakeLists.txt"
+      - ".github/workflows/desktop-executable-regression.yml"
+      - "src/**"
+      - "overrides/**"
+      - "title*.json"
+      - "recomp/**"
+      - "snesrecomp"
+  push:
+    branches: [ios/native-lifecycle-renderer]
+    paths:
+      - "CMakeLists.txt"
+      - ".github/workflows/desktop-executable-regression.yml"
+      - "src/**"
+      - "overrides/**"
+      - "title*.json"
+      - "recomp/**"
+      - "snesrecomp"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop-executable:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout game and pinned framework
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Report desktop toolchain and pins
+        run: |
+          xcodebuild -version
+          cmake --version
+          ninja --version
+          python3 --version
+          git submodule status --recursive
+
+      - name: Configure original desktop executable
+        run: |
+          cmake -S . -B build-desktop-regression -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+            -DBUILD_TESTING=OFF \
+            -DSNESRECOMP_ROOT="$GITHUB_WORKSPACE/snesrecomp" \
+            -DSNESRECOMP_SELECTED_EXECUTABLE=SuperMarioWorldSNESRecomp \
+            -DSNESRECOMP_GENERATED_DIR="$GITHUB_WORKSPACE/build-desktop-regression/generated" \
+            -DSNESRECOMP_SETUP_HOST=ON \
+            -DSNESRECOMP_BUILD_PROFILE=quick \
+            -DSNESRECOMP_ENGINE_PATH=hle \
+            -DFETCHCONTENT_BASE_DIR="$GITHUB_WORKSPACE/build-desktop-regression/_deps" \
+            -DSNESRECOMP_DEPENDENCY_SOURCE_CACHE="$RUNNER_TEMP/snesrecomp-dependencies"
+
+      - name: Build and link the desktop executable
+        run: cmake --build build-desktop-regression --target SuperMarioWorldSNESRecomp --parallel 3
+
+      - name: Verify desktop entry, desktop host, shared engine and executable
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          entries = json.loads(Path("build-desktop-regression/compile_commands.json").read_text())
+          sources = [Path(entry["file"]).as_posix() for entry in entries]
+          required = (
+              "/src/main.c",
+              "/runner/src/desktop/host_main.c",
+              "/runner/src/host_engine.c",
+          )
+          missing = [suffix for suffix in required if not any(source.endswith(suffix) for source in sources)]
+          if missing:
+              raise SystemExit("Desktop regression did not compile required source(s): " + ", ".join(missing))
+          if any("/runner/src/ios/" in source for source in sources):
+              raise SystemExit("iOS host sources leaked into the desktop executable")
+          print(f"Verified {len(sources)} compiled source files; desktop entry/host and shared engine are present.")
+          PY
+          executable="$(find build-desktop-regression -type f -name 'SuperMarioWorldSNESRecomp' -perm -111 -print -quit)"
+          test -n "$executable"
+          file "$executable"
+          test -x "$executable"
+
+      - name: Record regression scope
+        if: always()
+        run: |
+          {
+            echo
+            echo "### Regression scope"
+            echo "- Configures the non-iOS CMake branch and builds/links the actual SuperMarioWorldSNESRecomp desktop executable."
+            echo "- Verifies src/main.c, the desktop host loop, and the shared host_engine.c are compiled; iOS host sources are excluded."
+            echo "- SNESRECOMP_SETUP_HOST=ON supplies the framework host-build fixture because CI has no user-supplied licensed SMW ROM. This validates desktop host integration and executable linkage, not generated SMW translation units or gameplay."
+          } >> "$GITHUB_STEP_SUMMARY"
