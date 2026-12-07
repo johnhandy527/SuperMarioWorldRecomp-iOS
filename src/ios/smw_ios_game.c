@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "smw_game_runtime.h"
 #include "common_cpu_infra.h"
 #include "common_rtl.h"
 #include "desktop/host_engine.h"
@@ -13,9 +14,16 @@
 #include "rom_identity.h"
 #include "snesrecomp_rom_identity.h"
 #include "snes/ppu.h"
-#include "smw_renderer.h"
-#include "smw_replay.h"
-#include "mods/falcon/smw_falcon_presentation_runtime.h"
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#if TARGET_OS_IPHONE
+#include "ios/Renderer/SMWMetalRenderer.h"
+#define SMW_IOS_HAS_METAL_PRESENTER 1
+#endif
+#endif
+#ifndef SMW_IOS_HAS_METAL_PRESENTER
+#define SMW_IOS_HAS_METAL_PRESENTER 0
+#endif
 
 #if defined(SNESRECOMP_NET)
 #include "netplay/snes_netplay.h"
@@ -25,9 +33,6 @@
 #include "netplay/snes_netplay_rb.h"
 #endif
 
-#if SNESRECOMP_ENABLE_LUA
-#include "lua_fire_stream.h"
-#endif
 
 extern const RtlGameInfo kSmwGameInfo;
 extern void SmwRendererInstallHooks(void);
@@ -43,6 +48,9 @@ typedef struct SmwIOSGameContext {
 } SmwIOSGameContext;
 
 static SmwIOSGameContext g_smw_ios_context;
+static uint16_t g_smw_ios_touch_input[2];
+static uint16_t g_smw_ios_controller_input[2];
+static uint8_t g_smw_ios_pixels[256u * 224u * 4u];
 
 #ifdef SMW_COOP_BUILD
 #define SMW_IOS_DISPLAY_NAME "Super Mario World Co-op"
@@ -81,9 +89,7 @@ static int smw_ios_start(void *opaque) {
     return -1;
   }
 
-#if SNESRECOMP_ENABLE_LUA
-  smw_fire_stream_init(g_ram, ctx->rom, ctx->rom_size);
-#endif
+  smw_game_runtime_rom_loaded(ctx->rom, ctx->rom_size);
 
   /* This is the dedicated two-player iOS build: activate the same native SMW
    * co-op runtime that the desktop plugin activates before machine startup. */
@@ -99,16 +105,12 @@ static int smw_ios_start(void *opaque) {
   }
   ctx->started = 1;
 
-  /* These are the same title hooks used by the desktop game's ready()
-   * callback. They install guest-side SMW instrumentation, not a desktop
-   * window or renderer device. The native presenter is a separate host layer. */
-  SmwRendererInstallHooks();
-  if (!SmwCoopInstallHooks())
-    return -1;
-  /* false means the normal in-game player-count menu must select a namespace;
-   * it is not a startup error. Existing selections are loaded here. */
-  (void)SmwCoopPrepareStorage();
-  SmwRendererResetScene();
+  /* Bind the host-owned 256x224 field before the guest raster callback. */
+  if (!g_ppu) return -1;
+  PpuBeginDrawing(g_ppu, g_smw_ios_pixels, 256u * 4u, 0);
+
+  /* Run the same platform-neutral title-ready hooks as desktop. */
+  smw_game_runtime_machine_ready();
 
 #if defined(SNESRECOMP_NET_ROLLBACK)
   /* RtlGameInfo already carries SMW's state_save_extra, state_load_extra,
@@ -124,16 +126,24 @@ static int smw_ios_start(void *opaque) {
 static void smw_ios_complete_raster_frame(void) {
   /* draw_ppu_frame is the guest raster pass: SMW's H/V IRQ and HDMA work must
    * run once per simulated frame even before the native surface is presented. */
-  smw_falcon_presentation_prepare_ppu(g_ppu);
+  smw_game_runtime_begin_sim_frame(0);
   if (g_rtl_game_info && g_rtl_game_info->draw_ppu_frame)
     g_rtl_game_info->draw_ppu_frame();
-  SnesReplaySessionRendered();
-#if SNESRECOMP_ENABLE_LUA
-  smw_fire_stream_tick();
-#endif
+  smw_game_runtime_end_sim_frame(NULL, 0);
+  smw_game_runtime_after_frame();
+}
+
+void smw_ios_game_set_touch_input(unsigned player, uint16_t buttons) {
+  if (player < 2) g_smw_ios_touch_input[player] = buttons & 0x0fffu;
+}
+
+void smw_ios_game_set_controller_input(unsigned player, uint16_t buttons) {
+  if (player < 2) g_smw_ios_controller_input[player] = buttons & 0x0fffu;
 }
 
 static int smw_ios_run_frame(void *opaque, uint32_t player1, uint32_t player2) {
+  player1 |= g_smw_ios_touch_input[0] | g_smw_ios_controller_input[0];
+  player2 |= g_smw_ios_touch_input[1] | g_smw_ios_controller_input[1];
   SmwIOSGameContext *ctx = (SmwIOSGameContext *)opaque;
   if (!ctx || !ctx->started || !ctx->machine)
     return SNES_IOS_FRAME_ERROR;
@@ -169,6 +179,16 @@ static int smw_ios_run_frame(void *opaque, uint32_t player1, uint32_t player2) {
   return SNES_IOS_FRAME_ADVANCED;
 }
 
+static void smw_ios_present(void *opaque) {
+#if SMW_IOS_HAS_METAL_PRESENTER
+  (void)opaque;
+  if (g_ppu && g_ppu->renderBuffer)
+    smw_ios_metal_renderer_present(g_ppu->renderBuffer, 256, 224, g_ppu->renderPitch);
+#else
+  (void)opaque;
+#endif
+}
+
 static void smw_ios_stop(void *opaque) {
   SmwIOSGameContext *ctx = (SmwIOSGameContext *)opaque;
   if (!ctx || !ctx->started)
@@ -177,8 +197,7 @@ static void smw_ios_stop(void *opaque) {
   snes_netplay_rb_set_replay_frame(NULL);
   ctx->rollback_callback_bound = 0;
 #endif
-  if (SmwCoopEnabled() && SmwCoopStorageSelected())
-    SmwCoopStorageShutdown(SmwCoopStorageSelected());
+  smw_game_runtime_shutdown();
   SmwCoopEnable(false);
   ctx->started = 0;
   ctx->machine = NULL;
@@ -190,6 +209,7 @@ static const SnesIOSHostGame g_smw_ios_game = {
   .callbacks = {
     .start = smw_ios_start,
     .run_frame = smw_ios_run_frame,
+    .present = smw_ios_present,
     .stop = smw_ios_stop,
   },
 };

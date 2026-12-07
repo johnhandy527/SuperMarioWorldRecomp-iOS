@@ -1,0 +1,116 @@
+name: Native iOS game target (macOS)
+
+on:
+  push:
+    branches: [ios/native-lifecycle-renderer]
+    paths:
+      - "CMakeLists.txt"
+      - "ios/**"
+      - ".github/workflows/ios-native-target.yml"
+      - "src/**"
+      - "overrides/**"
+      - "title*.json"
+      - "snesrecomp"
+  pull_request:
+    paths:
+      - "CMakeLists.txt"
+      - "ios/**"
+      - ".github/workflows/ios-native-target.yml"
+      - "src/**"
+      - "overrides/**"
+      - "title*.json"
+      - "snesrecomp"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ios-native-static-target:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout pinned framework and dependencies
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Report Apple toolchain
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          cmake --version
+          ninja --version
+          python3 --version
+          git submodule status --recursive
+
+      - name: Configure native iOS target
+        run: |
+          cmake -S . -B build-ios-native -G Ninja \
+            -DCMAKE_SYSTEM_NAME=iOS \
+            -DCMAKE_OSX_SYSROOT=iphoneos \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+            -DBUILD_TESTING=OFF \
+            -DSNESRECOMP_ROOT="$GITHUB_WORKSPACE/snesrecomp" \
+            -DSNESRECOMP_SELECTED_EXECUTABLE=SuperMarioWorldSNESRecomp \
+            -DSNESRECOMP_GENERATED_DIR="$GITHUB_WORKSPACE/build-ios-native/generated" \
+            -DSNESRECOMP_SETUP_HOST=ON \
+            -DSNESRECOMP_BUILD_PROFILE=quick \
+            -DSNESRECOMP_ENGINE_PATH=hle \
+            -DFETCHCONTENT_BASE_DIR="$GITHUB_WORKSPACE/build-ios-native/_deps" \
+            -DSNESRECOMP_DEPENDENCY_SOURCE_CACHE="$RUNNER_TEMP/snesrecomp-dependencies"
+
+      - name: Compile native iOS static game target
+        run: cmake --build build-ios-native --target SuperMarioWorldSNESRecomp --parallel 3
+
+      - name: Assert desktop entry and desktop host were excluded
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          entries = json.loads(Path("build-ios-native/compile_commands.json").read_text())
+          sources = [Path(entry["file"]).as_posix() for entry in entries]
+          forbidden = [
+              source for source in sources
+              if source.endswith("/src/main.c")
+              or "/runner/src/desktop/" in source
+              or source.endswith("/src/launcher.c")
+              or source.endswith("/src/launcher_cache.c")
+              or source.endswith("/src/launcher_picker.c")
+          ]
+          required = [
+              source for source in sources
+              if source.endswith("/src/ios/smw_ios_game.c")
+              or source.endswith("/src/smw_game_runtime.c")
+              or source.endswith("/runner/src/ios/ios_host.c")
+              or source.endswith("/runner/src/host_engine.c")
+          ]
+          if forbidden:
+              raise SystemExit("Desktop-only sources leaked into iOS target:\n" + "\n".join(forbidden))
+          missing = [
+              suffix for suffix in (
+                  "/src/ios/smw_ios_game.c",
+                  "/src/smw_game_runtime.c",
+                  "/runner/src/ios/ios_host.c",
+                  "/runner/src/host_engine.c",
+              ) if not any(source.endswith(suffix) for source in required)
+          ]
+          if missing:
+              raise SystemExit("Required native iOS sources absent: " + ", ".join(missing))
+          print(f"Verified {len(sources)} compiled source files; desktop entry/host/launcher excluded.")
+          PY
+
+      - name: Explain ROM-dependent limitation
+        if: always()
+        run: |
+          {
+            echo
+            echo "### Scope"
+            echo "This is a native iOS SDK compile of the CMake static game/runtime target."
+            echo "SNESRECOMP_SETUP_HOST=ON is used only because the CI runner has no user-supplied licensed ROM from which to generate game translation units."
+            echo "This does not validate generated SMW code, the UIKit app bundle, IPA signing, Simulator launch, or online rollback."
+          } >> "$GITHUB_STEP_SUMMARY"
