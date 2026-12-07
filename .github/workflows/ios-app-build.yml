@@ -58,13 +58,15 @@ jobs:
             archive
       - name: Validate app bundle and create unsigned IPA container
         run: |
-          APP="$RUNNER_TEMP/SMWRecompIOS.xcarchive/Products/Applications/SMWRecompIOS.app"
+          APP="$(find "$RUNNER_TEMP/SMWRecompIOS.xcarchive/Products/Applications" -maxdepth 1 -type d -name '*.app' -print -quit)"
+          test -n "$APP"
           test -d "$APP"
-          test -x "$APP/SMWRecompIOS"
+          EXECUTABLE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist")"
+          test -x "$APP/$EXECUTABLE"
           plutil -lint "$APP/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist"
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
-          ditto "$APP" "$RUNNER_TEMP/ipa/Payload/SMWRecompIOS.app"
+          ditto "$APP" "$RUNNER_TEMP/ipa/Payload/$(basename "$APP")"
           (cd "$RUNNER_TEMP/ipa" && ditto -c -k --sequesterRsrc --keepParent Payload "$GITHUB_WORKSPACE/SMWRecompIOS-unsigned.ipa")
           file "$GITHUB_WORKSPACE/SMWRecompIOS-unsigned.ipa"
           echo "Unsigned archive and IPA container created. Not installable until signed with an Apple Development identity and device provisioning profile." >> "$GITHUB_STEP_SUMMARY"
