@@ -1,6 +1,5 @@
 #include "smw_ios_game.h"
 
-#include <stdio.h>
 #include <string.h>
 
 #include "common_cpu_infra.h"
@@ -11,6 +10,8 @@
 #include "runner_input.h"
 #include "snes/ppu.h"
 #include "smw_renderer.h"
+#include "smw_replay.h"
+#include "mods/falcon/smw_falcon_presentation_runtime.h"
 
 #if defined(SNESRECOMP_NET_ROLLBACK)
 #include "netplay/snes_netplay_rb.h"
@@ -65,8 +66,10 @@ static int smw_ios_start(void *opaque) {
   SmwCoopEnable(true);
   ctx->machine = snesrecomp_host_engine_boot(
       &kSmwGameInfo, ctx->rom_path, ctx->rom, ctx->rom_size);
-  if (!ctx->machine)
+  if (!ctx->machine) {
+    SmwCoopEnable(false);
     return -1;
+  }
   ctx->started = 1;
 
   /* These are the same title hooks used by the desktop game's ready()
@@ -103,8 +106,13 @@ static int smw_ios_run_frame(void *opaque, uint32_t player1, uint32_t player2) {
 
   /* draw_ppu_frame is the guest raster pass: SMW's H/V IRQ and HDMA work must
    * run once per simulated frame even before the native surface is presented. */
+  smw_falcon_presentation_prepare_ppu(g_ppu);
   if (g_rtl_game_info && g_rtl_game_info->draw_ppu_frame)
     g_rtl_game_info->draw_ppu_frame();
+  SnesReplaySessionRendered();
+#if SNESRECOMP_ENABLE_LUA
+  smw_fire_stream_tick();
+#endif
   return SNES_IOS_FRAME_ADVANCED;
 }
 
