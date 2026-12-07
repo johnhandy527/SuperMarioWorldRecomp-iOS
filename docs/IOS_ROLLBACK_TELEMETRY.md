@@ -24,7 +24,7 @@ Expected filenames:
 - `guest-rollback-trace.jsonl`
 
 Each event is a separate JSON object on one line. The trace schema is
-`smw.rollback.trace.v1` (framework source revision `f6c32b530ed8c757d19e215ac57718cbe48ec6c8`). It includes a unique peer ID (host/guest), session ID,
+`smw.rollback.trace.v1` (framework source revision `a424d840da783df2439416fae045a73a28b3a1ba`). It includes a unique peer ID (host/guest), session ID,
 logical player ownership, protocol version, build ID, initial state digest,
 monotonic timestamp, event sequence, local input samples, resolved/predicted
 rows, rollback episode frame range/depth, resimulation range, confirmed-frame
