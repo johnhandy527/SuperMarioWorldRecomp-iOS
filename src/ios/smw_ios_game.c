@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "smw_game_runtime.h"
 #include "common_cpu_infra.h"
 #include "common_rtl.h"
 #include "desktop/host_engine.h"
@@ -13,9 +14,6 @@
 #include "rom_identity.h"
 #include "snesrecomp_rom_identity.h"
 #include "snes/ppu.h"
-#include "smw_renderer.h"
-#include "smw_replay.h"
-#include "mods/falcon/smw_falcon_presentation_runtime.h"
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
 #if TARGET_OS_IPHONE
@@ -35,9 +33,6 @@
 #include "netplay/snes_netplay_rb.h"
 #endif
 
-#if SNESRECOMP_ENABLE_LUA
-#include "lua_fire_stream.h"
-#endif
 
 extern const RtlGameInfo kSmwGameInfo;
 extern void SmwRendererInstallHooks(void);
@@ -93,7 +88,7 @@ static int smw_ios_start(void *opaque) {
   }
 
 #if SNESRECOMP_ENABLE_LUA
-  smw_fire_stream_init(g_ram, ctx->rom, ctx->rom_size);
+  smw_game_runtime_rom_loaded(ctx->rom, ctx->rom_size);
 #endif
 
   /* This is the dedicated two-player iOS build: activate the same native SMW
@@ -114,16 +109,8 @@ static int smw_ios_start(void *opaque) {
   if (!g_ppu) return -1;
   PpuBeginDrawing(g_ppu, g_smw_ios_pixels, 256u * 4u, 0);
 
-  /* These are the same title hooks used by the desktop game's ready()
-   * callback. They install guest-side SMW instrumentation, not a desktop
-   * window or renderer device. The native presenter is a separate host layer. */
-  SmwRendererInstallHooks();
-  if (!SmwCoopInstallHooks())
-    return -1;
-  /* false means the normal in-game player-count menu must select a namespace;
-   * it is not a startup error. Existing selections are loaded here. */
-  (void)SmwCoopPrepareStorage();
-  SmwRendererResetScene();
+  /* Run the same platform-neutral title-ready hooks as desktop. */
+  smw_game_runtime_machine_ready();
 
 #if defined(SNESRECOMP_NET_ROLLBACK)
   /* RtlGameInfo already carries SMW's state_save_extra, state_load_extra,
@@ -139,13 +126,11 @@ static int smw_ios_start(void *opaque) {
 static void smw_ios_complete_raster_frame(void) {
   /* draw_ppu_frame is the guest raster pass: SMW's H/V IRQ and HDMA work must
    * run once per simulated frame even before the native surface is presented. */
-  smw_falcon_presentation_prepare_ppu(g_ppu);
+  smw_game_runtime_begin_sim_frame(0);
   if (g_rtl_game_info && g_rtl_game_info->draw_ppu_frame)
     g_rtl_game_info->draw_ppu_frame();
-  SnesReplaySessionRendered();
-#if SNESRECOMP_ENABLE_LUA
-  smw_fire_stream_tick();
-#endif
+  smw_game_runtime_end_sim_frame(NULL, 0);
+  smw_game_runtime_after_frame();
 }
 
 static int smw_ios_run_frame(void *opaque, uint32_t player1, uint32_t player2) {
@@ -202,8 +187,7 @@ static void smw_ios_stop(void *opaque) {
   snes_netplay_rb_set_replay_frame(NULL);
   ctx->rollback_callback_bound = 0;
 #endif
-  if (SmwCoopEnabled() && SmwCoopStorageSelected())
-    SmwCoopStorageShutdown(SmwCoopStorageSelected());
+  smw_game_runtime_shutdown();
   SmwCoopEnable(false);
   ctx->started = 0;
   ctx->machine = NULL;
