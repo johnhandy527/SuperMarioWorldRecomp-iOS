@@ -1,0 +1,143 @@
+#include "smw_ios_game.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#include "common_cpu_infra.h"
+#include "common_rtl.h"
+#include "desktop/host_engine.h"
+#include "mods/coop/coop_runtime.h"
+#include "mods/coop/coop_storage.h"
+#include "runner_input.h"
+#include "snes/ppu.h"
+#include "smw_renderer.h"
+
+#if defined(SNESRECOMP_NET_ROLLBACK)
+#include "netplay/snes_netplay_rb.h"
+#endif
+
+#if SNESRECOMP_ENABLE_LUA
+#include "lua_fire_stream.h"
+#endif
+
+extern const RtlGameInfo kSmwGameInfo;
+extern void SmwRendererInstallHooks(void);
+
+typedef struct SmwIOSGameContext {
+  uint8_t *rom;
+  uint32_t rom_size;
+  char rom_path[2048];
+  Snes *machine;
+  int started;
+} SmwIOSGameContext;
+
+static SmwIOSGameContext g_smw_ios_context;
+
+#ifdef SMW_COOP_BUILD
+static const char *smw_ios_display_name = "Super Mario World Co-op";
+#else
+static const char *smw_ios_display_name = "Super Mario World";
+#endif
+
+static void smw_ios_rollback_frame(uint32_t input_word, uint32_t tick) {
+  (void)tick;
+  /* Match the desktop rollback callback: execute the complete deterministic
+   * guest tick, including raster IRQ/HDMA work, while the rollback engine has
+   * already suppressed audio and the live SNES renderer. */
+  bool was_drawing = PpuSetPixelsRequested(false);
+  if (snesrecomp_host_engine_run_frame(input_word) &&
+      g_rtl_game_info && g_rtl_game_info->draw_ppu_frame)
+    g_rtl_game_info->draw_ppu_frame();
+  PpuSetPixelsRequested(was_drawing);
+}
+
+static int smw_ios_start(void *opaque) {
+  SmwIOSGameContext *ctx = (SmwIOSGameContext *)opaque;
+  if (!ctx || !ctx->rom || !ctx->rom_size || !ctx->rom_path[0] || ctx->started)
+    return -1;
+
+#if SNESRECOMP_ENABLE_LUA
+  smw_fire_stream_init(g_ram, ctx->rom, ctx->rom_size);
+#endif
+
+  ctx->machine = snesrecomp_host_engine_boot(
+      &kSmwGameInfo, ctx->rom_path, ctx->rom, ctx->rom_size);
+  if (!ctx->machine)
+    return -1;
+
+  /* These are the same title hooks used by the desktop game's ready()
+   * callback. They install guest-side SMW instrumentation, not a desktop
+   * window or renderer device. The native presenter is a separate host layer. */
+  SmwRendererInstallHooks();
+  if (!SmwCoopInstallHooks())
+    return -1;
+  if (SmwCoopEnabled() && !SmwCoopPrepareStorage())
+    return -1;
+  SmwRendererResetScene();
+
+#if defined(SNESRECOMP_NET_ROLLBACK)
+  /* RtlGameInfo already carries SMW's state_save_extra, state_load_extra,
+   * snapshot_guard_identity and snapshot_preflight hooks. This callback adds
+   * the missing complete raster tick to the framework's rollback resimulator. */
+  snes_netplay_rb_set_replay_frame(smw_ios_rollback_frame);
+#endif
+
+  ctx->started = 1;
+  return 0;
+}
+
+static int smw_ios_run_frame(void *opaque, uint32_t player1, uint32_t player2) {
+  SmwIOSGameContext *ctx = (SmwIOSGameContext *)opaque;
+  if (!ctx || !ctx->started || !ctx->machine)
+    return SNES_IOS_FRAME_ERROR;
+
+  uint32_t word = SnesInputPackSeat((uint16_t)(player1 & SNES_INPUT_SEAT_MASK), 0) |
+      SnesInputPackSeat((uint16_t)(player2 & SNES_INPUT_SEAT_MASK), 1) |
+      (3u << 30);
+  if (!snesrecomp_host_engine_run_frame(word))
+    return SNES_IOS_FRAME_STALLED;
+
+  /* draw_ppu_frame is the guest raster pass: SMW's H/V IRQ and HDMA work must
+   * run once per simulated frame even before the native surface is presented. */
+  if (g_rtl_game_info && g_rtl_game_info->draw_ppu_frame)
+    g_rtl_game_info->draw_ppu_frame();
+  return SNES_IOS_FRAME_ADVANCED;
+}
+
+static void smw_ios_stop(void *opaque) {
+  SmwIOSGameContext *ctx = (SmwIOSGameContext *)opaque;
+  if (!ctx || !ctx->started)
+    return;
+#if defined(SNESRECOMP_NET_ROLLBACK)
+  snes_netplay_rb_set_replay_frame(NULL);
+#endif
+  if (SmwCoopEnabled() && SmwCoopStorageSelected())
+    SmwCoopStorageShutdown(SmwCoopStorageSelected());
+  ctx->started = 0;
+  ctx->machine = NULL;
+}
+
+static const SnesIOSHostGame g_smw_ios_game = {
+  .display_name = "Super Mario World",
+  .context = &g_smw_ios_context,
+  .callbacks = {
+    .start = smw_ios_start,
+    .run_frame = smw_ios_run_frame,
+    .stop = smw_ios_stop,
+  },
+};
+
+int smw_ios_game_configure(uint8_t *rom, size_t rom_size, const char *rom_path,
+                           const SnesIOSHostGame **out_game) {
+  if (!rom || !rom_size || rom_size > UINT32_MAX || !rom_path ||
+      !rom_path[0] || !out_game || strlen(rom_path) >= sizeof(g_smw_ios_context.rom_path))
+    return -1;
+
+  memset(&g_smw_ios_context, 0, sizeof(g_smw_ios_context));
+  g_smw_ios_context.rom = rom;
+  g_smw_ios_context.rom_size = (uint32_t)rom_size;
+  memcpy(g_smw_ios_context.rom_path, rom_path, strlen(rom_path) + 1);
+
+  *out_game = &g_smw_ios_game;
+  return 0;
+}
