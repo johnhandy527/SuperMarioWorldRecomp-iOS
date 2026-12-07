@@ -6,6 +6,7 @@
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import "ios/ios_host.h"
 #import "ios/Networking/SMWDirectIPClient.h"
+#import "ios/Networking/SMWDirectIPHost.h"
 #import "src/ios/smw_ios_game.h"
 #import "ios/Renderer/SMWMetalRenderer.h"
 #include "common_rtl.h"
@@ -22,6 +23,8 @@
 @property(nonatomic, strong) UITextField *hostPortField;
 @property(nonatomic, strong) UIButton *joinGameButton;
 @property(nonatomic, strong) SMWDirectIPClient *directIPClient;
+@property(nonatomic, strong) SMWDirectIPHost *directIPHost;
+@property(nonatomic, strong) UIButton *hostGameButton;
 @property(nonatomic, strong) AVAudioEngine *audioEngine;
 @property(nonatomic, strong) AVAudioSourceNode *audioSource;
 @property(nonatomic, strong) NSMutableArray<UIButton *> *touchButtons;
@@ -189,7 +192,24 @@ static int16_t g_smwAudioScratch[8192 * 2];
   [self.joinGameButton addTarget:self action:@selector(joinDirectIP) forControlEvents:UIControlEventTouchUpInside];
   [self.view addSubview:self.joinGameButton];
 
+  self.hostGameButton = [UIButton buttonWithType:UIButtonTypeSystem];
+  [self.hostGameButton setTitle:@"Host Game" forState:UIControlStateNormal];
+  self.hostGameButton.titleLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];
+  self.hostGameButton.translatesAutoresizingMaskIntoConstraints = NO;
+  [self.hostGameButton addTarget:self action:@selector(toggleDirectIPHost) forControlEvents:UIControlEventTouchUpInside];
+  [self.view addSubview:self.hostGameButton];
+
   self.directIPClient = [SMWDirectIPClient new];
+  self.directIPHost = [SMWDirectIPHost new];
+  self.directIPHost.statusHandler = ^(BOOL listening, BOOL peerConnected, NSString *message) {
+    SMWGameViewController *strongSelf = weakSelf;
+    if (!strongSelf) return;
+    strongSelf.statusLabel.text = message;
+    strongSelf.statusLabel.hidden = NO;
+    [strongSelf.hostGameButton setTitle:(listening ? @"Stop Hosting" : @"Host Game") forState:UIControlStateNormal];
+    if (peerConnected) [strongSelf.joinGameButton setEnabled:NO];
+    else [strongSelf.joinGameButton setEnabled:YES];
+  };
   __weak SMWGameViewController *weakSelf = self;
   self.directIPClient.statusHandler = ^(BOOL connected, NSString *message) {
     SMWGameViewController *strongSelf = weakSelf;
@@ -249,8 +269,10 @@ static int16_t g_smwAudioScratch[8192 * 2];
     [self.hostPortField.topAnchor constraintEqualToAnchor:self.hostAddressField.bottomAnchor constant:8],
     [self.hostPortField.widthAnchor constraintEqualToConstant:260],
     [self.hostPortField.heightAnchor constraintEqualToConstant:38],
-    [self.joinGameButton.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+    [self.joinGameButton.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor constant:-70],
     [self.joinGameButton.topAnchor constraintEqualToAnchor:self.hostPortField.bottomAnchor constant:8],
+    [self.hostGameButton.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor constant:70],
+    [self.hostGameButton.centerYAnchor constraintEqualToAnchor:self.joinGameButton.centerYAnchor],
     [self.openRomButton.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
     [self.openRomButton.topAnchor constraintEqualToAnchor:self.joinGameButton.bottomAnchor constant:12]
   ]];
@@ -357,6 +379,17 @@ static int16_t g_smwAudioScratch[8192 * 2];
   self.touchPlayer = (unsigned)selector.selectedSegmentIndex;
 }
 
+- (void)toggleDirectIPHost {
+  [self.hostAddressField resignFirstResponder];
+  [self.hostPortField resignFirstResponder];
+  if (self.directIPHost.isListening) {
+    [self.directIPHost stop];
+    return;
+  }
+  NSString *port = self.hostPortField.text ?: @"";
+  [self.directIPHost startOnPort:port];
+}
+
 - (void)joinDirectIP {
   [self.hostAddressField resignFirstResponder];
   [self.hostPortField resignFirstResponder];
@@ -432,6 +465,7 @@ static int16_t g_smwAudioScratch[8192 * 2];
   self.hostAddressField.hidden = YES;
   self.hostPortField.hidden = YES;
   self.joinGameButton.hidden = YES;
+  self.hostGameButton.hidden = YES;
   self.playerSelector.hidden = NO;
   for (UIButton *control in self.touchButtons) control.hidden = NO;
   self.displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(displayFrame:)];
@@ -473,6 +507,7 @@ static int16_t g_smwAudioScratch[8192 * 2];
 
 - (void)dealloc {
   [self.directIPClient disconnect];
+  [self.directIPHost stop];
   [self.displayLink invalidate];
   [self stopAudio];
   smw_ios_game_set_touch_input(0, 0);
