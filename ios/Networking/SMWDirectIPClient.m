@@ -64,8 +64,8 @@ static const char kSMWJoinHello[] = "SMWNET/1 JOIN\n";
       if (!self || generation != self.generation) return;
       switch (state) {
         case nw_connection_state_ready: {
-          dispatch_data_t data = dispatch_data_create(kSMWJoinHello, sizeof(kSMWJoinHello) - 1,
-                                                      self.queue, DISPATCH_DATA_DESTRUCTOR_DEFAULT);
+          dispatch_data_t data = dispatch_data_create((void *)kSMWJoinHello, sizeof(kSMWJoinHello) - 1,
+              self.queue, ^(void *buffer, size_t size) { (void)buffer; (void)size; });
           nw_connection_send(self.connection, data, NW_CONNECTION_DEFAULT_MESSAGE_CONTEXT, true,
                              ^(nw_error_t sendError) {
             if (sendError) {
