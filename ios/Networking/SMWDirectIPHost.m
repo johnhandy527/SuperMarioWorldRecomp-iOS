@@ -1,6 +1,7 @@
 #import "SMWDirectIPHost.h"
 #include <string.h>
 #include <stdlib.h>
+#include <stdint.h>
 
 static const NSUInteger kSMWMaximumHandshakeBytes = 1024;
 
@@ -153,6 +154,7 @@ static const NSUInteger kSMWMaximumHandshakeBytes = 1024;
     }
     if (isComplete) {
       self.peer = nil;
+      nw_connection_cancel(connection);
       [self reportListening:(self.listener != nil) peer:NO message:@"Player closed connection before sending a join request."];
       return;
     }
@@ -199,8 +201,6 @@ static const NSUInteger kSMWMaximumHandshakeBytes = 1024;
   [self.receiveBuffer setLength:0];
   if (oldPeer) nw_connection_cancel(oldPeer);
   if (oldListener) nw_listener_cancel(oldListener);
-  self.listening = NO;
-  self.peerConnected = NO;
 }
 
 - (void)stop {
