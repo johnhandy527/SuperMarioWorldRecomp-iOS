@@ -1,5 +1,6 @@
 #include "smw_ios_game.h"
 
+#include <limits.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -192,7 +193,7 @@ static const SnesIOSHostGame g_smw_ios_game = {
 int smw_ios_game_configure(uint8_t *rom, size_t rom_size, const char *rom_path,
                            const SnesIOSHostGame **out_game) {
   if (out_game) *out_game = NULL;
-  if (!rom || !rom_size || rom_size > UINT32_MAX || !rom_path ||
+  if (!rom || !rom_size || rom_size > INT_MAX || !rom_path ||
       !rom_path[0] || !out_game || g_smw_ios_context.started ||
       strlen(rom_path) >= sizeof(g_smw_ios_context.rom_path))
     return -1;
