@@ -16,6 +16,7 @@
 @property(nonatomic) SnesIOSHostState host;
 @property(nonatomic) uint8_t *romBytes;
 @property(nonatomic) BOOL hostStarted;
+@property(nonatomic) BOOL bootAttempted;
 @end
 
 @implementation SMWGameViewController
@@ -82,7 +83,7 @@
  didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
   (void)controller;
   NSURL *url = urls.firstObject;
-  if (!url) return;
+  if (!url || self.bootAttempted) return;
   NSData *data = [NSData dataWithContentsOfURL:url options:NSDataReadingMappedIfSafe error:nil];
   if (!data.length) { [self setStatus:@"Could not read the selected file."]; return; }
 
@@ -95,9 +96,22 @@
 
   const SnesIOSHostGame *game = NULL;
   NSString *path = url.path;
-  if (smw_ios_game_configure(self.romBytes, data.length, path.UTF8String, &game) != 0 ||
-      !game || snesrecomp_ios_host_start(&_host, game) != 0) {
+  if (smw_ios_game_configure(self.romBytes, data.length, path.UTF8String, &game) != 0 || !game) {
+    free(self.romBytes);
+    self.romBytes = NULL;
     [self setStatus:@"The selected file is not a supported Super Mario World ROM."];
+    return;
+  }
+
+  /* The engine currently permits only one machine boot per process and may
+   * retain the ROM pointer even when a later startup callback fails. Keep the
+   * bytes alive and require an app restart after this point. */
+  self.bootAttempted = YES;
+  if (snesrecomp_ios_host_start(&_host, game) != 0) {
+    snesrecomp_ios_host_stop(&_host);
+    self.statusLabel.text = @"Game startup failed. Please restart the app before trying again.";
+    self.statusLabel.hidden = NO;
+    self.openRomButton.hidden = YES;
     return;
   }
   self.hostStarted = YES;
@@ -114,8 +128,11 @@
   if (self.hostStarted && !snesrecomp_ios_host_iterate(&_host)) {
     [self.displayLink invalidate];
     self.displayLink = nil;
+    snesrecomp_ios_host_stop(&_host);
     self.hostStarted = NO;
-    [self setStatus:@"The game host stopped after a frame error."];
+    self.statusLabel.text = @"The game host stopped after a frame error. Please restart the app.";
+    self.statusLabel.hidden = NO;
+    self.openRomButton.hidden = YES;
   }
 }
 
