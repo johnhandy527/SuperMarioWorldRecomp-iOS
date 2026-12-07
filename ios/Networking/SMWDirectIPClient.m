@@ -1,4 +1,5 @@
 #import "SMWDirectIPClient.h"
+#include <string.h>
 
 @interface SMWDirectIPClient ()
 @property(nonatomic, strong) nw_connection_t connection;
@@ -50,7 +51,7 @@
     if (!self || generation != self.generation) return;
     switch (state) {
       case nw_connection_state_ready: {
-        const char hello[] = "SMWNET/1 JOIN\\n";
+        const char hello[] = "SMWNET/1 JOIN\n";
         dispatch_data_t data = dispatch_data_create(hello, sizeof(hello) - 1,
                                                     self.queue, DISPATCH_DATA_DESTRUCTOR_DEFAULT);
         nw_connection_send(self.connection, data, NW_CONNECTION_DEFAULT_MESSAGE_CONTEXT, true,
@@ -107,7 +108,7 @@
         return;
       }
       const uint8_t *buffer = self.receiveBuffer.bytes;
-      const uint8_t *newline = memchr(buffer, '\\n', self.receiveBuffer.length);
+      const uint8_t *newline = memchr(buffer, '\n', self.receiveBuffer.length);
       if (newline) {
         NSUInteger lineLength = (NSUInteger)(newline - buffer);
         NSString *line = [[NSString alloc] initWithBytes:buffer length:lineLength
