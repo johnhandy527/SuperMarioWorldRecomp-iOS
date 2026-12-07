@@ -60,10 +60,14 @@ static int smw_ios_start(void *opaque) {
   smw_fire_stream_init(g_ram, ctx->rom, ctx->rom_size);
 #endif
 
+  /* This is the dedicated two-player iOS build: activate the same native SMW
+   * co-op runtime that the desktop plugin activates before machine startup. */
+  SmwCoopEnable(true);
   ctx->machine = snesrecomp_host_engine_boot(
       &kSmwGameInfo, ctx->rom_path, ctx->rom, ctx->rom_size);
   if (!ctx->machine)
     return -1;
+  ctx->started = 1;
 
   /* These are the same title hooks used by the desktop game's ready()
    * callback. They install guest-side SMW instrumentation, not a desktop
@@ -71,8 +75,9 @@ static int smw_ios_start(void *opaque) {
   SmwRendererInstallHooks();
   if (!SmwCoopInstallHooks())
     return -1;
-  if (SmwCoopEnabled() && !SmwCoopPrepareStorage())
-    return -1;
+  /* false means the normal in-game player-count menu must select a namespace;
+   * it is not a startup error. Existing selections are loaded here. */
+  (void)SmwCoopPrepareStorage();
   SmwRendererResetScene();
 
 #if defined(SNESRECOMP_NET_ROLLBACK)
@@ -82,7 +87,6 @@ static int smw_ios_start(void *opaque) {
   snes_netplay_rb_set_replay_frame(smw_ios_rollback_frame);
 #endif
 
-  ctx->started = 1;
   return 0;
 }
 
@@ -113,6 +117,7 @@ static void smw_ios_stop(void *opaque) {
 #endif
   if (SmwCoopEnabled() && SmwCoopStorageSelected())
     SmwCoopStorageShutdown(SmwCoopStorageSelected());
+  SmwCoopEnable(false);
   ctx->started = 0;
   ctx->machine = NULL;
 }
