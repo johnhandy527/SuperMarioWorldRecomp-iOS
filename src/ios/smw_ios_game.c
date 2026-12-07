@@ -1,5 +1,6 @@
 #include "smw_ios_game.h"
 
+#include <stdio.h>
 #include <string.h>
 
 #include "common_cpu_infra.h"
@@ -8,6 +9,8 @@
 #include "mods/coop/coop_runtime.h"
 #include "mods/coop/coop_storage.h"
 #include "runner_input.h"
+#include "rom_identity.h"
+#include "snesrecomp_rom_identity.h"
 #include "snes/ppu.h"
 #include "smw_renderer.h"
 #include "smw_replay.h"
@@ -59,6 +62,18 @@ static int smw_ios_start(void *opaque) {
   SmwIOSGameContext *ctx = (SmwIOSGameContext *)opaque;
   if (!ctx || !ctx->rom || !ctx->rom_size || !ctx->rom_path[0] || ctx->started)
     return -1;
+
+  /* The document picker supplies arbitrary user files. Preserve the desktop
+   * host's required-ROM identity gate before any title initialization. */
+  SnesRomFacts facts = {0};
+  char explanation[512] = {0};
+  if (snes_rom_identity_check_image(ctx->rom, ctx->rom_size, NULL, 0,
+          SNESRECOMP_ROM_EXPECTED_SHA256, "Super Mario World", NULL,
+          &facts, explanation, sizeof(explanation)) != kSnesRom_Ok) {
+    fprintf(stderr, "[SMW iOS] %s\n",
+            explanation[0] ? explanation : "ROM identity verification failed");
+    return -1;
+  }
 
 #if SNESRECOMP_ENABLE_LUA
   smw_fire_stream_init(g_ram, ctx->rom, ctx->rom_size);
