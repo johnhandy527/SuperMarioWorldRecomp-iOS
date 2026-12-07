@@ -3,6 +3,16 @@
 This directory is reserved for the native Apple-platform host. The desktop
 entry point and engine remain authoritative; iOS work must be additive.
 
+The SMW-specific C descriptor now lives in `src/ios/smw_ios_game.c`. It
+accepts caller-owned ROM bytes and a filesystem path, boots the registered
+`kSmwGameInfo` through the shared engine entry point, enables the native
+two-player co-op runtime, and routes two player input masks into
+`RtlRunFrame`. It also registers a complete rollback replay callback that
+runs the SMW raster/IRQ pass with pixels suppressed. The game's existing
+`state_save_extra`, `state_load_extra`, snapshot identity and preflight hooks
+remain the source of truth for co-op rollback state. The caller must wait for
+`smw_ios_game_netplay_ready()` before starting a two-player rollback session.
+
 Current status: **no Xcode project or iOS app target exists yet**. The checked-in
 configuration files define the intended target settings, but they are not
 active until a native app target is added and
@@ -43,9 +53,11 @@ rebuild and reinstall from Xcode when it expires.
 
 This repository currently builds a desktop-oriented C/C++ executable through
 CMake. The settings above do not create an iOS app bundle, launch screen,
-native lifecycle, or IPA. The next required engineering step is to add the
-UIKit/Metal host and Xcode app target, link the shared engine/game sources,
-then build and test on a physical iPhone and iPad.
+native lifecycle, or IPA. The next required engineering step is to add the UIKit/Metal host and Xcode
+app target, connect its ROM document picker and lifecycle to
+`smw_ios_game_configure()` and `snesrecomp_ios_host_start()`, then implement
+native rendering/audio and the actual iOS netplay transport/session lifecycle
+before building and testing on physical iPads.
 
 ## Do not commit
 
