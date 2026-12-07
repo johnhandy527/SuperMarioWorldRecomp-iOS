@@ -551,6 +551,10 @@ static int16_t g_smwAudioScratch[8192 * 2];
   }
   self.directIPNetplayStarted = YES;
   self.directIPNetplayReadyReported = NO;
+  self.touchPlayer = 0;
+  self.touchInput = 0;
+  smw_ios_game_set_touch_input(0, 0);
+  smw_ios_game_set_touch_input(1, 0);
   [self.playerSelector setTitle:(self.directIPRole == 1 ? @"P1" : @"P2") forSegmentAtIndex:0];
   [self.playerSelector setTitle:@"Remote" forSegmentAtIndex:1];
   self.playerSelector.selectedSegmentIndex = 0;
