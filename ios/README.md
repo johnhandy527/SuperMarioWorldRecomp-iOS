@@ -80,12 +80,12 @@ without advancing simulation. It also registers the SMW rollback replay
 callback and retains the existing extra-state save/load, snapshot identity,
 and preflight hooks.
 
-The native app source currently provides UIKit lifecycle handling, a
-CADisplayLink host loop, document-based ROM selection, and Metal frame
-presentation. Native audio-session integration, complete touch/controller
-input UI, and the iOS online transport/session lifecycle still require
-implementation and device validation. No verified online rollback session or
-physical-iPad run is claimed by the app archive workflow.
+The native app provides UIKit lifecycle handling, a CADisplayLink host loop,
+document-based ROM selection, Metal presentation, AVAudioSession output,
+touch/controller input, direct-IP TCP control, and an adapter to the
+framework's RNet UDP and rollback facade. The network path is implemented in
+source but still requires an Xcode build and physical two-iPad validation. No
+verified online rollback session or physical-iPad run is claimed.
 
 ## Direct IP join (first transport milestone)
 
