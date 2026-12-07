@@ -100,6 +100,7 @@ static const NSUInteger kSMWMaximumHandshakeBytes = 1024;
         if (!self || generation != self.generation || self.peer != connection) return;
         if (peerState == nw_connection_state_failed || peerState == nw_connection_state_cancelled) {
           self.peer = nil;
+          self.handshakeAccepted = NO;
           [self.receiveBuffer setLength:0];
           [self reportListening:(self.listener != nil) peer:NO
                         message:peerError ? @"Player disconnected from the host." : @"Player connection closed."];
@@ -146,6 +147,7 @@ static const NSUInteger kSMWMaximumHandshakeBytes = 1024;
           self.handshakeAccepted = YES;
           [self sendLine:@"SMWNET/1 ACCEPT\n" onConnection:connection closeAfterSend:NO];
           [self reportListening:YES peer:YES message:@"Player connected to the direct-IP host. Gameplay input transport is not active yet."];
+          [self monitorAcceptedPeer:connection generation:generation];
           return;
         }
         [self rejectPeer:connection reason:@"BAD_REQUEST" generation:generation];
@@ -164,6 +166,27 @@ static const NSUInteger kSMWMaximumHandshakeBytes = 1024;
     if (generation == self.generation && self.peer == connection && !self.handshakeAccepted) {
       [self rejectPeer:connection reason:@"TIMEOUT" generation:generation];
     }
+  });
+}
+
+- (void)monitorAcceptedPeer:(nw_connection_t)connection generation:(NSUInteger)generation {
+  if (generation != self.generation || self.peer != connection || !self.handshakeAccepted) return;
+  __weak typeof(self) weakSelf = self;
+  nw_connection_receive(connection, 1, 512, ^(dispatch_data_t content,
+      nw_content_context_t context, bool isComplete, nw_error_t error) {
+    (void)content; (void)context;
+    __strong typeof(weakSelf) self = weakSelf;
+    if (!self || generation != self.generation || self.peer != connection) return;
+    if (error || isComplete) {
+      self.peer = nil;
+      self.handshakeAccepted = NO;
+      [self.receiveBuffer setLength:0];
+      nw_connection_cancel(connection);
+      [self reportListening:(self.listener != nil) peer:NO
+                    message:@"Player disconnected from the host."];
+      return;
+    }
+    [self monitorAcceptedPeer:connection generation:generation];
   });
 }
 
