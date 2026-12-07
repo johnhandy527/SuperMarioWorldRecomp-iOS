@@ -70,6 +70,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
         CFG_DIR "${SMW_IOS_CFG_DIR}"
         SOURCES ${SMW_IOS_TITLE_SOURCES} ${SMW_OVERRIDE_SOURCES}
         DEFINITIONS ${SMW_DEFINITIONS})
+    # The SMW iOS descriptor includes the app-owned Metal presenter header.
+    target_include_directories(${SMW_TARGET} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 
     # Build the actual UIKit application bundle in the same Xcode project as
     # the native game archive. The desktop executable path below is unchanged.
