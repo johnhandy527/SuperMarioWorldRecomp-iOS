@@ -11,6 +11,7 @@ static const NSUInteger kSMWMaximumHandshakeBytes = 1024;
 @property(nonatomic, getter=isListening) BOOL listening;
 @property(nonatomic, getter=isPeerConnected) BOOL peerConnected;
 @property(nonatomic) NSUInteger generation;
+@property(nonatomic) BOOL handshakeAccepted;
 @end
 
 @implementation SMWDirectIPHost
@@ -36,13 +37,14 @@ static const NSUInteger kSMWMaximumHandshakeBytes = 1024;
 - (void)startOnPort:(NSString *)port {
   dispatch_async(self.queue, ^{
     [self stopOnQueue];
-    nw_endpoint_port_t endpointPort = nw_endpoint_port_create(port.UTF8String);
-    if (!endpointPort) {
-      [self reportListening:NO peer:NO message:@"Invalid host port."];
+    NSCharacterSet *nonDigits = [[NSCharacterSet decimalDigitCharacterSet] invertedSet];
+    unsigned long portNumber = port.longLongValue;
+    if (port.length == 0 || [port rangeOfCharacterFromSet:nonDigits].location != NSNotFound || portNumber == 0 || portNumber > 65535) {
+      [self reportListening:NO peer:NO message:@"Port must be between 1 and 65535."];
       return;
     }
     nw_parameters_t parameters = nw_parameters_create_tcp(NW_PARAMETERS_DEFAULT_CONFIGURATION);
-    nw_listener_t listener = nw_listener_create(parameters);
+    nw_listener_t listener = nw_listener_create_with_port(port.UTF8String, parameters);
     if (!listener) {
       [self reportListening:NO peer:NO message:@"Could not create the TCP host listener."];
       return;
@@ -81,11 +83,14 @@ static const NSUInteger kSMWMaximumHandshakeBytes = 1024;
         return;
       }
       if (self.peer) {
+        nw_connection_set_queue(connection, self.queue);
+        nw_connection_start(connection);
         [self sendLine:@"SMWNET/1 REJECT BUSY\n" onConnection:connection closeAfterSend:YES];
         return;
       }
       self.peer = connection;
       [self.receiveBuffer setLength:0];
+      self.handshakeAccepted = NO;
       nw_connection_set_queue(connection, self.queue);
       __weak typeof(self) weakPeerSelf = self;
       nw_connection_set_state_changed_handler(connection, ^(nw_connection_state_t peerState, nw_error_t peerError) {
@@ -136,6 +141,7 @@ static const NSUInteger kSMWMaximumHandshakeBytes = 1024;
         NSString *line = [[NSString alloc] initWithBytes:buffer length:lineLength
                                                  encoding:NSUTF8StringEncoding];
         if ([line isEqualToString:@"SMWNET/1 JOIN"]) {
+          self.handshakeAccepted = YES;
           [self sendLine:@"SMWNET/1 ACCEPT\n" onConnection:connection closeAfterSend:NO];
           [self reportListening:YES peer:YES message:@"Player connected to the direct-IP host. Gameplay input transport is not active yet."];
           return;
@@ -152,7 +158,7 @@ static const NSUInteger kSMWMaximumHandshakeBytes = 1024;
     [self receiveJoinRequestForConnection:connection generation:generation];
   });
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(10 * NSEC_PER_SEC)), self.queue, ^{
-    if (generation == self.generation && self.peer == connection && !self.peerConnected) {
+    if (generation == self.generation && self.peer == connection && !self.handshakeAccepted) {
       [self rejectPeer:connection reason:@"TIMEOUT" generation:generation];
     }
   });
@@ -162,6 +168,7 @@ static const NSUInteger kSMWMaximumHandshakeBytes = 1024;
   if (generation != self.generation || self.peer != connection) return;
   NSString *line = [NSString stringWithFormat:@"SMWNET/1 REJECT %@\n", reason];
   self.peer = nil;
+  self.handshakeAccepted = NO;
   [self sendLine:line onConnection:connection closeAfterSend:YES];
   [self reportListening:(self.listener != nil) peer:NO message:[NSString stringWithFormat:@"Rejected incoming player: %@.", reason]];
 }
@@ -180,6 +187,7 @@ static const NSUInteger kSMWMaximumHandshakeBytes = 1024;
   nw_connection_t oldPeer = self.peer;
   self.listener = nil;
   self.peer = nil;
+  self.handshakeAccepted = NO;
   [self.receiveBuffer setLength:0];
   if (oldPeer) nw_connection_cancel(oldPeer);
   if (oldListener) nw_listener_cancel(oldListener);
