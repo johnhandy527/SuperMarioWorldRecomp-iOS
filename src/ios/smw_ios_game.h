@@ -15,8 +15,8 @@ extern "C" {
  * its cartridge from these bytes. rom_path is copied and is used for MSU-1
  * sidecar/resource resolution.
  *
- * The returned descriptor is process-global and supports one live SMW
- * machine at a time. The iOS document picker / app owns ROM acquisition.
+ * The returned descriptor is process-global and supports one machine boot per
+ * process; the engine does not yet expose a safe machine teardown operation. The iOS document picker / app owns ROM acquisition.
  */
 int smw_ios_game_configure(uint8_t *rom, size_t rom_size, const char *rom_path,
                            const SnesIOSHostGame **out_game);
