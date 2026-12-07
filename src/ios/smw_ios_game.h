@@ -25,6 +25,8 @@ int smw_ios_game_configure(uint8_t *rom, size_t rom_size, const char *rom_path,
 int smw_ios_game_netplay_ready(void);
 /* Set the live on-screen controller word for seat 0 or 1 (12 SNES buttons). */
 void smw_ios_game_set_touch_input(unsigned player, uint16_t buttons);
+/* Set the live external-controller word for seat 0 or 1 (12 SNES buttons). */
+void smw_ios_game_set_controller_input(unsigned player, uint16_t buttons);
 /* Framework SDL/native app entry: returns NULL until ROM configuration. */
 const SnesIOSHostGame *snesrecomp_ios_game(void);
 
