@@ -25,6 +25,7 @@
 @property(nonatomic, strong) SMWDirectIPClient *directIPClient;
 @property(nonatomic, strong) SMWDirectIPHost *directIPHost;
 @property(nonatomic, strong) UIButton *hostGameButton;
+@property(nonatomic, strong) UIButton *traceExportButton;
 @property(nonatomic, strong) AVAudioEngine *audioEngine;
 @property(nonatomic, strong) AVAudioSourceNode *audioSource;
 @property(nonatomic, strong) NSMutableArray<UIButton *> *touchButtons;
@@ -198,6 +199,15 @@ static int16_t g_smwAudioScratch[8192 * 2];
   [self.joinGameButton addTarget:self action:@selector(joinDirectIP) forControlEvents:UIControlEventTouchUpInside];
   [self.view addSubview:self.joinGameButton];
 
+  self.traceExportButton = [UIButton buttonWithType:UIButtonTypeSystem];
+  [self.traceExportButton setTitle:@"Export Trace" forState:UIControlStateNormal];
+  self.traceExportButton.titleLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline];
+  self.traceExportButton.translatesAutoresizingMaskIntoConstraints = NO;
+  self.traceExportButton.hidden = YES;
+  [self.traceExportButton addTarget:self action:@selector(exportRollbackTrace)
+                   forControlEvents:UIControlEventTouchUpInside];
+  [self.view addSubview:self.traceExportButton];
+
   self.hostGameButton = [UIButton buttonWithType:UIButtonTypeSystem];
   [self.hostGameButton setTitle:@"Host Game" forState:UIControlStateNormal];
   self.hostGameButton.titleLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];
@@ -283,6 +293,8 @@ static int16_t g_smwAudioScratch[8192 * 2];
                  forControlEvents:UIControlEventValueChanged];
   [self.view addSubview:self.playerSelector];
   [NSLayoutConstraint activateConstraints:@[
+    [self.traceExportButton.trailingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.trailingAnchor constant:-16],
+    [self.traceExportButton.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:8],
     [self.playerSelector.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
     [self.playerSelector.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:12]
   ]];
@@ -541,6 +553,15 @@ static int16_t g_smwAudioScratch[8192 * 2];
     self.statusLabel.hidden = NO;
     return;
   }
+  NSString *roleName = self.directIPRole == 1 ? @"host" : @"guest";
+  NSString *traceName = [NSString stringWithFormat:@"%@-rollback-trace.jsonl", roleName];
+  NSString *documents = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory,
+      NSUserDomainMask, YES).firstObject;
+  NSString *tracePath = [documents stringByAppendingPathComponent:traceName];
+  smw_ios_game_configure_telemetry(tracePath.UTF8String, roleName.UTF8String, @"1");
+  [self.traceExportButton setTitle:[NSString stringWithFormat:@"Export %@ Trace",
+      self.directIPRole == 1 ? @"Host" : @"Guest"] forState:UIControlStateNormal];
+  self.traceExportButton.hidden = NO;
   const char *peer = self.directIPRole == 2 ? self.directIPPeerAddress.UTF8String : NULL;
   int result = smw_ios_game_start_direct_ip_netplay(
       self.directIPRole == 1, peer, (uint16_t)tcpPort);
@@ -561,6 +582,27 @@ static int16_t g_smwAudioScratch[8192 * 2];
   self.playerSelector.enabled = NO;
   self.statusLabel.text = @"TCP control accepted. Starting the framework UDP session and waiting for the peer…";
   self.statusLabel.hidden = NO;
+}
+
+- (void)exportRollbackTrace {
+  NSString *roleName = self.directIPRole == 1 ? @"host" : @"guest";
+  NSString *traceName = [NSString stringWithFormat:@"%@-rollback-trace.jsonl", roleName];
+  NSString *documents = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory,
+      NSUserDomainMask, YES).firstObject;
+  NSURL *traceURL = [NSURL fileURLWithPath:[documents stringByAppendingPathComponent:traceName]];
+  if (![NSFileManager.defaultManager fileExistsAtPath:traceURL.path]) {
+    [self setStatus:@"No rollback trace has been written yet. Start a UDP session first."];
+    return;
+  }
+  UIActivityViewController *activity =
+      [[UIActivityViewController alloc] initWithActivityItems:@[traceURL]
+                                        applicationActivities:nil];
+  UIPopoverPresentationController *popover = activity.popoverPresentationController;
+  if (popover) {
+    popover.sourceView = self.traceExportButton;
+    popover.sourceRect = self.traceExportButton.bounds;
+  }
+  [self presentViewController:activity animated:YES completion:nil];
 }
 
 - (void)stopDirectIPNetplayWithMessage:(NSString *)message {
