@@ -70,6 +70,40 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
         CFG_DIR "${SMW_IOS_CFG_DIR}"
         SOURCES ${SMW_IOS_TITLE_SOURCES} ${SMW_OVERRIDE_SOURCES}
         DEFINITIONS ${SMW_DEFINITIONS})
+
+    # Build the actual UIKit application bundle in the same Xcode project as
+    # the native game archive. The desktop executable path below is unchanged.
+    enable_language(OBJC)
+    add_executable(SMWRecompIOS MACOSX_BUNDLE
+        ios/App/main.m
+        ios/App/SMWAppDelegate.m
+        ios/App/SMWGameViewController.m
+        ios/Renderer/SMWMetalRenderer.m)
+    target_include_directories(SMWRecompIOS PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src"
+        "${SNESRECOMP_ROOT}/runner/src"
+        "${SNESRECOMP_ROOT}/runner/src/ios")
+    target_compile_options(SMWRecompIOS PRIVATE
+        $<$<COMPILE_LANGUAGE:OBJC>:-fobjc-arc>)
+    find_library(SMW_UIKIT UIKit REQUIRED)
+    find_library(SMW_METAL Metal REQUIRED)
+    find_library(SMW_QUARTZCORE QuartzCore REQUIRED)
+    find_library(SMW_UNIFORM_TYPE_IDENTIFIERS UniformTypeIdentifiers REQUIRED)
+    target_link_libraries(SMWRecompIOS PRIVATE
+        ${SMW_TARGET}
+        ${SMW_UIKIT}
+        ${SMW_METAL}
+        ${SMW_QUARTZCORE}
+        ${SMW_UNIFORM_TYPE_IDENTIFIERS})
+    set_target_properties(SMWRecompIOS PROPERTIES
+        MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/ios/Info.plist"
+        XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "com.example.smwrecomp.ios"
+        XCODE_ATTRIBUTE_PRODUCT_NAME "Super Mario World Recomp"
+        XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2"
+        XCODE_ATTRIBUTE_SUPPORTS_MACCATALYST "NO"
+        XCODE_ATTRIBUTE_IPHONEOS_DEPLOYMENT_TARGET "14.0"
+        XCODE_ATTRIBUTE_GENERATE_INFOPLIST_FILE "NO")
 else()
     # Preserve the established desktop executable, SDL host, launcher,
     # content staging, and build-identity behavior without modification.
