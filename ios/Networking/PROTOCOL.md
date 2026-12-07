@@ -1,0 +1,20 @@
+# Direct IP control-channel handshake (v1)
+
+This first milestone defines the client-side TCP join handshake. The default UI destination is `192.168.1.100:24872`, but users may edit both fields.
+
+## Wire format
+
+UTF-8, one newline-terminated ASCII control line per message:
+
+1. Client connects to the host's TCP port.
+2. Client sends `SMWNET/1 JOIN\n`.
+3. Host sends exactly one of:
+   - `SMWNET/1 ACCEPT\n`
+   - `SMWNET/1 REJECT <reason>\n`
+4. Client rejects unknown responses, responses larger than 1024 bytes, and handshakes that do not complete within 10 seconds.
+
+The connection remains open after acceptance as a future session-control channel. This version does not define UDP input packets, game identity negotiation, player assignment, state synchronization, or rollback traffic. Those must be added before the connection can be treated as online gameplay.
+
+## Current implementation boundary
+
+`SMWDirectIPClient` is the iOS join-side TCP client only. A matching host listener is not included in this change. The app can attempt the specified connection and report the actual socket/handshake result; it cannot complete an accepted join until a compatible host implementation is running.
