@@ -1,7 +1,7 @@
 #import "SMWDirectIPClient.h"
 
 @interface SMWDirectIPClient ()
-@property(nonatomic) nw_connection_t connection;
+@property(nonatomic, strong) nw_connection_t connection;
 @property(nonatomic) dispatch_queue_t queue;
 @property(nonatomic, strong) NSMutableData *receiveBuffer;
 @property(nonatomic, copy) NSString *host;
@@ -39,9 +39,7 @@
   nw_endpoint_t endpoint = nw_endpoint_create_host(host.UTF8String, port.UTF8String);
   nw_parameters_t parameters = nw_parameters_create_tcp(NW_PARAMETERS_DEFAULT_CONFIGURATION);
   self.connection = nw_connection_create(endpoint, parameters);
-  nw_release(endpoint);
-  nw_release(parameters);
-  if (!self.connection) {
+    if (!self.connection) {
     [self reportConnected:NO message:@"Could not create the network connection."];
     return;
   }
