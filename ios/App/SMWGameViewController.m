@@ -18,6 +18,10 @@
 @property(nonatomic, strong) UIButton *openRomButton;
 @property(nonatomic, strong) AVAudioEngine *audioEngine;
 @property(nonatomic, strong) AVAudioSourceNode *audioSource;
+@property(nonatomic, strong) NSMutableArray<UIButton *> *touchButtons;
+@property(nonatomic, strong) UISegmentedControl *playerSelector;
+@property(nonatomic) uint16_t touchInput;
+@property(nonatomic) unsigned touchPlayer;
 @property(nonatomic) SnesIOSHostState host;
 @property(nonatomic) uint8_t *romBytes;
 @property(nonatomic) BOOL hostStarted;
@@ -149,6 +153,41 @@ static int16_t g_smwAudioScratch[8192 * 2];
   [self.openRomButton addTarget:self action:@selector(chooseROM) forControlEvents:UIControlEventTouchUpInside];
   [self.view addSubview:self.openRomButton];
 
+  NSArray<NSString *> *labels = @[@"B", @"Y", @"Select", @"Start",
+      @"↑", @"↓", @"←", @"→", @"A", @"X", @"L", @"R"];
+  self.touchButtons = [NSMutableArray arrayWithCapacity:12];
+  for (NSUInteger bit = 0; bit < labels.count; ++bit) {
+    UIButton *control = [UIButton buttonWithType:UIButtonTypeSystem];
+    control.tag = (NSInteger)bit;
+    [control setTitle:labels[bit] forState:UIControlStateNormal];
+    control.titleLabel.font = [UIFont boldSystemFontOfSize:18];
+    [control setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    control.backgroundColor = [UIColor colorWithWhite:0.18 alpha:0.72];
+    control.layer.cornerRadius = 28;
+    control.layer.borderWidth = 1;
+    control.layer.borderColor = UIColor.whiteColor.CGColor;
+    control.multipleTouchEnabled = YES;
+    control.hidden = YES;
+    [control addTarget:self action:@selector(touchControlDown:)
+       forControlEvents:UIControlEventTouchDown];
+    [control addTarget:self action:@selector(touchControlUp:)
+       forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside |
+                        UIControlEventTouchCancel | UIControlEventTouchDragExit];
+    [self.view addSubview:control];
+    [self.touchButtons addObject:control];
+  }
+  self.playerSelector = [[UISegmentedControl alloc] initWithItems:@[@"P1", @"P2"]];
+  self.playerSelector.selectedSegmentIndex = 0;
+  self.playerSelector.hidden = YES;
+  self.playerSelector.translatesAutoresizingMaskIntoConstraints = NO;
+  [self.playerSelector addTarget:self action:@selector(changeTouchPlayer:)
+                 forControlEvents:UIControlEventValueChanged];
+  [self.view addSubview:self.playerSelector];
+  [NSLayoutConstraint activateConstraints:@[
+    [self.playerSelector.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+    [self.playerSelector.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:12]
+  ]];
+
   [NSLayoutConstraint activateConstraints:@[
     [self.statusLabel.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
     [self.statusLabel.centerYAnchor constraintEqualToAnchor:self.view.centerYAnchor constant:-36],
@@ -167,8 +206,46 @@ static int16_t g_smwAudioScratch[8192 * 2];
 - (void)viewDidLayoutSubviews {
   [super viewDidLayoutSubviews];
   self.metalLayer.frame = self.view.bounds;
+  CGFloat w = self.view.bounds.size.width, h = self.view.bounds.size.height;
+  CGFloat s = 56, inset = 22, bottom = h - 76;
+  for (UIButton *control in self.touchButtons) {
+    CGFloat x = inset, y = bottom;
+    switch (control.tag) {
+      case 4: x = inset + s + 8; y = bottom - s - 8; break;
+      case 5: x = inset + s + 8; y = bottom + 8; break;
+      case 6: x = inset; y = bottom; break;
+      case 7: x = inset + 2 * (s + 8); y = bottom; break;
+      case 0: x = w - inset - s; y = bottom; break;
+      case 1: x = w - inset - 2 * s - 8; y = bottom + 34; break;
+      case 8: x = w - inset - s; y = bottom - s - 8; break;
+      case 9: x = w - inset - 2 * s - 8; y = bottom - 2 * s - 16; break;
+      case 10: x = w - inset - 3 * s - 16; y = bottom - 2 * s - 16; break;
+      case 11: x = w - inset - s; y = bottom - 2 * s - 16; break;
+      case 2: x = w / 2 - s - 8; y = bottom + 8; break;
+      case 3: x = w / 2 + 8; y = bottom + 8; break;
+    }
+    control.frame = CGRectMake(x, y, s, s);
+  }
   self.metalLayer.drawableSize = CGSizeMake(self.view.bounds.size.width * self.metalLayer.contentsScale,
                                              self.view.bounds.size.height * self.metalLayer.contentsScale);
+}
+
+- (void)touchControlDown:(UIButton *)control {
+  self.touchInput |= (uint16_t)(1u << control.tag);
+  smw_ios_game_set_touch_input(self.touchPlayer, self.touchInput);
+  control.backgroundColor = [UIColor colorWithWhite:0.42 alpha:0.9];
+}
+
+- (void)touchControlUp:(UIButton *)control {
+  self.touchInput &= (uint16_t)~(1u << control.tag);
+  smw_ios_game_set_touch_input(self.touchPlayer, self.touchInput);
+  control.backgroundColor = [UIColor colorWithWhite:0.18 alpha:0.72];
+}
+
+- (void)changeTouchPlayer:(UISegmentedControl *)selector {
+  smw_ios_game_set_touch_input(self.touchPlayer, 0);
+  self.touchInput = 0;
+  self.touchPlayer = (unsigned)selector.selectedSegmentIndex;
 }
 
 - (void)chooseROM {
@@ -219,6 +296,8 @@ static int16_t g_smwAudioScratch[8192 * 2];
   if (![self startAudio]) NSLog(@"[SMW iOS] Game started without an audio output device.");
   self.statusLabel.hidden = YES;
   self.openRomButton.hidden = YES;
+  self.playerSelector.hidden = NO;
+  for (UIButton *control in self.touchButtons) control.hidden = NO;
   self.displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(displayFrame:)];
   if (@available(iOS 15.0, *)) self.displayLink.preferredFrameRateRange = CAFrameRateRangeMake(60, 60, 60);
   else self.displayLink.preferredFramesPerSecond = 60;
@@ -231,6 +310,8 @@ static int16_t g_smwAudioScratch[8192 * 2];
     [self.displayLink invalidate];
     self.displayLink = nil;
     [self stopAudio];
+    smw_ios_game_set_touch_input(0, 0);
+    smw_ios_game_set_touch_input(1, 0);
     snesrecomp_ios_host_stop(&_host);
     self.hostStarted = NO;
     self.statusLabel.text = @"The game host stopped after a frame error. Please restart the app.";
@@ -257,6 +338,8 @@ static int16_t g_smwAudioScratch[8192 * 2];
 - (void)dealloc {
   [self.displayLink invalidate];
   [self stopAudio];
+  smw_ios_game_set_touch_input(0, 0);
+  smw_ios_game_set_touch_input(1, 0);
   if (self.hostStarted) snesrecomp_ios_host_stop(&_host);
   smw_ios_metal_renderer_shutdown();
   if (self.romBytes) free(self.romBytes);
