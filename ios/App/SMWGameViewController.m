@@ -246,13 +246,23 @@ static int16_t g_smwAudioScratch[8192 * 2];
 
 - (void)controllerDidDisconnect:(NSNotification *)notification {
   GCController *controller = notification.object;
-  NSInteger player = controller.playerIndex == GCControllerPlayerIndex2 ? 1 : 0;
-  smw_ios_game_set_controller_input((unsigned)player, 0);
-  [self.gameControllers removeObjectForKey:@(player)];
+  NSNumber *playerKey = nil;
+  for (NSNumber *key in self.gameControllers) {
+    if (self.gameControllers[key] == controller) {
+      playerKey = key;
+      break;
+    }
+  }
+  /* Ignore unassigned/unsupported controllers; they must never clear a seat. */
+  if (!playerKey) return;
+  smw_ios_game_set_controller_input(playerKey.unsignedIntValue, 0);
+  [self.gameControllers removeObjectForKey:playerKey];
 }
 
 - (void)attachController:(GCController *)controller {
   if (!controller.extendedGamepad) return;
+  /* viewDidLoad enumeration and connect notifications may report the same pad. */
+  if ([self.gameControllers.allValues containsObject:controller]) return;
   NSInteger player = self.gameControllers[@0] ? 1 : 0;
   if (player > 1 || self.gameControllers[@(player)]) return;
   controller.playerIndex = player == 0 ? GCControllerPlayerIndex1 : GCControllerPlayerIndex2;
