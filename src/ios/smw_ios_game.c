@@ -132,10 +132,18 @@ static void smw_ios_complete_raster_frame(void) {
 
 void smw_ios_game_set_touch_input(unsigned player, uint16_t buttons) {
   if (player < 2) g_smw_ios_touch_input[player] = buttons & 0x0fffu;
+#if defined(SNESRECOMP_NET_ROLLBACK)
+  if (player < 2) snes_netplay_rb_trace_event("ios_touch_input", 0, (int)player,
+      buttons & 0x0fffu, 0, 0, 0, "UIKit touch control mask");
+#endif
 }
 
 void smw_ios_game_set_controller_input(unsigned player, uint16_t buttons) {
   if (player < 2) g_smw_ios_controller_input[player] = buttons & 0x0fffu;
+#if defined(SNESRECOMP_NET_ROLLBACK)
+  if (player < 2) snes_netplay_rb_trace_event("ios_controller_input", 0, (int)player,
+      buttons & 0x0fffu, 0, 0, 0, "GameController button mask");
+#endif
 }
 
 static int smw_ios_run_frame(void *opaque, uint32_t player1, uint32_t player2) {
@@ -152,6 +160,10 @@ static int smw_ios_run_frame(void *opaque, uint32_t player1, uint32_t player2) {
      * delay admission or the rollback driver's admit path. */
     int local_player = snes_netplay_input_player();
     uint32_t local_word = local_player == 1 ? player2 : player1;
+#if defined(SNESRECOMP_NET_ROLLBACK)
+    snes_netplay_rb_trace_event("input_local_sample", snes_netplay_sim_tick(),
+        local_player, local_word & 0x0fffu, 0, 0, 0, "merged touch and controller input");
+#endif
     snes_netplay_stage_local((uint16_t)(local_word & 0x0fffu));
     if (!snes_netplay_poll_admit())
       return SNES_IOS_FRAME_STALLED;
@@ -260,7 +272,14 @@ int smw_ios_game_start_direct_ip_netplay(int is_host, const char *peer_host,
                  peer_host, udp_port) >= (int)sizeof(config.peer_hostport))
       return -1;
   }
-  return snes_netplay_start(&config);
+  int start_result = snes_netplay_start(&config);
+#if defined(SNESRECOMP_NET_ROLLBACK)
+  if (start_result == 0)
+    snes_netplay_rb_trace_event("session_start", snes_netplay_sim_tick(),
+        config.local_slot, 0, 0, 0, 0,
+        is_host ? "direct-IP host UDP session requested" : "direct-IP guest UDP session requested");
+#endif
+  return start_result;
 #else
   (void)is_host; (void)peer_host; (void)tcp_port;
   return -1;
@@ -270,6 +289,20 @@ int smw_ios_game_start_direct_ip_netplay(int is_host, const char *peer_host,
 void smw_ios_game_stop_direct_ip_netplay(void) {
 #if defined(SNESRECOMP_NET)
   if (snes_netplay_active()) snes_netplay_shutdown();
+#endif
+#if defined(SNESRECOMP_NET_ROLLBACK)
+  snes_netplay_rb_trace_event("session_stop", 0, -1, 0, 0, 0, 0,
+                              "direct-IP session stopped");
+  snes_netplay_rb_trace_close();
+#endif
+}
+
+void smw_ios_game_configure_telemetry(const char *path, const char *role,
+                                      const char *session_id) {
+#if defined(SNESRECOMP_NET_ROLLBACK)
+  snes_netplay_rb_trace_configure(path, role, session_id);
+#else
+  (void)path; (void)role; (void)session_id;
 #endif
 }
 
