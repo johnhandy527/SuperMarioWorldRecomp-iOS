@@ -215,3 +215,10 @@ int smw_ios_game_netplay_ready(void) {
   return 0;
 #endif
 }
+
+const SnesIOSHostGame *snesrecomp_ios_game(void) {
+  if (!g_smw_ios_context.rom || !g_smw_ios_context.rom_size ||
+      !g_smw_ios_context.rom_path[0])
+    return NULL;
+  return &g_smw_ios_game;
+}
