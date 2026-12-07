@@ -23,6 +23,8 @@ int smw_ios_game_configure(uint8_t *rom, size_t rom_size, const char *rom_path,
 /* True only after the two-player native co-op roster is selected and the
  * rollback replay callback has been registered for this machine. */
 int smw_ios_game_netplay_ready(void);
+/* Set the live on-screen controller word for seat 0 or 1 (12 SNES buttons). */
+void smw_ios_game_set_touch_input(unsigned player, uint16_t buttons);
 /* Framework SDL/native app entry: returns NULL until ROM configuration. */
 const SnesIOSHostGame *snesrecomp_ios_game(void);
 
