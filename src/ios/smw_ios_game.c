@@ -38,6 +38,7 @@ typedef struct SmwIOSGameContext {
   char rom_path[2048];
   Snes *machine;
   int started;
+  int boot_attempted;
   int rollback_callback_bound;
 } SmwIOSGameContext;
 
@@ -65,7 +66,7 @@ static void smw_ios_rollback_frame(uint32_t input_word, uint32_t tick) {
 
 static int smw_ios_start(void *opaque) {
   SmwIOSGameContext *ctx = (SmwIOSGameContext *)opaque;
-  if (!ctx || !ctx->rom || !ctx->rom_size || !ctx->rom_path[0] || ctx->started)
+  if (!ctx || !ctx->rom || !ctx->rom_size || !ctx->rom_path[0] || ctx->started || ctx->boot_attempted)
     return -1;
 
   /* The document picker supplies arbitrary user files. Preserve the desktop
@@ -87,6 +88,9 @@ static int smw_ios_start(void *opaque) {
   /* This is the dedicated two-player iOS build: activate the same native SMW
    * co-op runtime that the desktop plugin activates before machine startup. */
   SmwCoopEnable(true);
+  /* The current engine has no SnesFree/host teardown entry point. Do not
+   * attempt a second SnesInit in this process, even if the first boot fails. */
+  ctx->boot_attempted = 1;
   ctx->machine = snesrecomp_host_engine_boot(
       &kSmwGameInfo, ctx->rom_path, ctx->rom, ctx->rom_size);
   if (!ctx->machine) {
@@ -194,7 +198,7 @@ int smw_ios_game_configure(uint8_t *rom, size_t rom_size, const char *rom_path,
                            const SnesIOSHostGame **out_game) {
   if (out_game) *out_game = NULL;
   if (!rom || !rom_size || rom_size > INT_MAX || !rom_path ||
-      !rom_path[0] || !out_game || g_smw_ios_context.started ||
+      !rom_path[0] || !out_game || g_smw_ios_context.started || g_smw_ios_context.boot_attempted ||
       strlen(rom_path) >= sizeof(g_smw_ios_context.rom_path))
     return -1;
 
