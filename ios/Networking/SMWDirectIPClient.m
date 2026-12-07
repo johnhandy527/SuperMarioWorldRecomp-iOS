@@ -1,9 +1,11 @@
 #import "SMWDirectIPClient.h"
 #include <string.h>
 
+static const char kSMWJoinHello[] = "SMWNET/1 JOIN\n";
+
 @interface SMWDirectIPClient ()
 @property(nonatomic, strong) nw_connection_t connection;
-@property(nonatomic) dispatch_queue_t queue;
+@property(nonatomic, strong) dispatch_queue_t queue;
 @property(nonatomic, strong) NSMutableData *receiveBuffer;
 @property(nonatomic, copy) NSString *host;
 @property(nonatomic, copy) NSString *port;
@@ -24,64 +26,90 @@
 }
 
 - (void)reportConnected:(BOOL)connected message:(NSString *)message {
-  self.connected = connected;
   SMWDirectIPStatusHandler handler = self.statusHandler;
-  if (handler) dispatch_async(dispatch_get_main_queue(), ^{ handler(connected, message); });
+  dispatch_async(dispatch_get_main_queue(), ^{
+    self.connected = connected;
+    if (handler) handler(connected, message);
+  });
+}
+
+- (void)cancelCurrentConnectionOnQueue {
+  ++self.generation;
+  nw_connection_t oldConnection = self.connection;
+  self.connection = nil;
+  self.handshakeComplete = NO;
+  self.connected = NO;
+  if (oldConnection) nw_connection_cancel(oldConnection);
 }
 
 - (void)connectToHost:(NSString *)host port:(NSString *)port {
-  [self disconnect];
-  self.host = [host copy];
-  self.port = [port copy];
-  self.handshakeComplete = NO;
-  [self.receiveBuffer setLength:0];
-  NSUInteger generation = ++self.generation;
+  dispatch_async(self.queue, ^{
+    [self cancelCurrentConnectionOnQueue];
+    self.host = [host copy];
+    self.port = [port copy];
+    [self.receiveBuffer setLength:0];
+    NSUInteger generation = self.generation;
 
-  nw_endpoint_t endpoint = nw_endpoint_create_host(host.UTF8String, port.UTF8String);
-  nw_parameters_t parameters = nw_parameters_create_tcp(NW_PARAMETERS_DEFAULT_CONFIGURATION);
-  self.connection = nw_connection_create(endpoint, parameters);
+    nw_endpoint_t endpoint = nw_endpoint_create_host(host.UTF8String, port.UTF8String);
+    nw_parameters_t parameters = nw_parameters_create_tcp(NW_PARAMETERS_DEFAULT_CONFIGURATION);
+    self.connection = nw_connection_create(endpoint, parameters);
     if (!self.connection) {
-    [self reportConnected:NO message:@"Could not create the network connection."];
-    return;
-  }
+      [self reportConnected:NO message:@"Could not create the network connection."];
+      return;
+    }
 
-  __weak typeof(self) weakSelf = self;
-  nw_connection_set_state_changed_handler(self.connection, ^(nw_connection_state_t state, nw_error_t error) {
-    __strong typeof(weakSelf) self = weakSelf;
-    if (!self || generation != self.generation) return;
-    switch (state) {
-      case nw_connection_state_ready: {
-        const char hello[] = "SMWNET/1 JOIN\n";
-        dispatch_data_t data = dispatch_data_create(hello, sizeof(hello) - 1,
-                                                    self.queue, DISPATCH_DATA_DESTRUCTOR_DEFAULT);
-        nw_connection_send(self.connection, data, NW_CONNECTION_DEFAULT_MESSAGE_CONTEXT, true,
-                           ^(nw_error_t sendError) {
-          if (sendError) {
-            [self failWithMessage:@"Could not send the join request." generation:generation];
-            return;
+    __weak typeof(self) weakSelf = self;
+    nw_connection_set_state_changed_handler(self.connection, ^(nw_connection_state_t state, nw_error_t error) {
+      __strong typeof(weakSelf) self = weakSelf;
+      if (!self || generation != self.generation) return;
+      switch (state) {
+        case nw_connection_state_ready: {
+          dispatch_data_t data = dispatch_data_create(kSMWJoinHello, sizeof(kSMWJoinHello) - 1,
+                                                      self.queue, DISPATCH_DATA_DESTRUCTOR_DEFAULT);
+          nw_connection_send(self.connection, data, NW_CONNECTION_DEFAULT_MESSAGE_CONTEXT, true,
+                             ^(nw_error_t sendError) {
+            if (sendError) {
+              [self failWithMessage:@"Could not send the join request." generation:generation];
+              return;
+            }
+            [self receiveNextMessageForGeneration:generation];
+          });
+          break;
+        }
+        case nw_connection_state_failed:
+          if (self.handshakeComplete) {
+            self.handshakeComplete = NO;
+            self.connection = nil;
+            [self reportConnected:NO message:@"The host connection was lost."];
+          } else {
+            NSString *message = error
+                ? [NSString stringWithFormat:@"Connection failed (%d).", nw_error_get_error_code(error)]
+                : @"Connection failed.";
+            [self failWithMessage:message generation:generation];
           }
-          [self receiveNextMessageForGeneration:generation];
-        });
-        break;
+          break;
+        case nw_connection_state_cancelled:
+          if (self.handshakeComplete) {
+            self.handshakeComplete = NO;
+            self.connection = nil;
+            [self reportConnected:NO message:@"The host closed the connection."];
+          } else if (self.connection) {
+            [self reportConnected:NO message:@"Connection cancelled."];
+          }
+          break;
+        default:
+          break;
       }
-      case nw_connection_state_failed:
-        [self failWithMessage:error ? [NSString stringWithFormat:@"Connection failed (%d).", nw_error_get_error_code(error)] : @"Connection failed." generation:generation];
-        break;
-      case nw_connection_state_cancelled:
-        if (!self.handshakeComplete)
-          [self reportConnected:NO message:@"Connection cancelled."];
-        break;
-      default:
-        break;
-    }
-  });
-  nw_connection_start(self.connection);
-  [self reportConnected:NO message:[NSString stringWithFormat:@"Connecting to %@:%@…", host, port]];
+    });
+    nw_connection_set_queue(self.connection, self.queue);
+    nw_connection_start(self.connection);
+    [self reportConnected:NO message:[NSString stringWithFormat:@"Connecting to %@:%@…", host, port]];
 
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(10 * NSEC_PER_SEC)), self.queue, ^{
-    if (generation == self.generation && !self.handshakeComplete && self.connection) {
-      [self failWithMessage:@"Timed out waiting for the host handshake." generation:generation];
-    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(10 * NSEC_PER_SEC)), self.queue, ^{
+      if (generation == self.generation && !self.handshakeComplete && self.connection) {
+        [self failWithMessage:@"Timed out waiting for the host handshake." generation:generation];
+      }
+    });
   });
 }
 
@@ -137,22 +165,20 @@
 
 - (void)failWithMessage:(NSString *)message generation:(NSUInteger)generation {
   if (generation != self.generation || self.handshakeComplete) return;
-  nw_connection_t connection = self.connection;
+  nw_connection_t failedConnection = self.connection;
   self.connection = nil;
-  if (connection) nw_connection_cancel(connection);
+  if (failedConnection) nw_connection_cancel(failedConnection);
   [self reportConnected:NO message:message];
 }
 
 - (void)disconnect {
-  ++self.generation;
-  nw_connection_t connection = self.connection;
-  self.connection = nil;
-  self.handshakeComplete = NO;
-  self.connected = NO;
-  if (connection) nw_connection_cancel(connection);
+  dispatch_async(self.queue, ^{
+    [self cancelCurrentConnectionOnQueue];
+  });
 }
 
 - (void)dealloc {
-  [self disconnect];
+  if (_connection) nw_connection_cancel(_connection);
 }
+
 @end
