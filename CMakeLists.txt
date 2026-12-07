@@ -5,6 +5,7 @@ include("${SNESRECOMP_ROOT}/cmake/SnesGame.cmake")
 file(GLOB SMW_OVERRIDE_SOURCES CONFIGURE_DEPENDS overrides/*/*.c)
 set(SMW_TITLE_SOURCES
     src/main.c
+    src/smw_game_runtime.c
     src/ios/smw_ios_game.c
     src/smw_replay.c
     src/smw_00.c
