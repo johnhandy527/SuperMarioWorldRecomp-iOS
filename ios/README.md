@@ -86,3 +86,12 @@ presentation. Native audio-session integration, complete touch/controller
 input UI, and the iOS online transport/session lifecycle still require
 implementation and device validation. No verified online rollback session or
 physical-iPad run is claimed by the app archive workflow.
+
+## Direct IP join (first transport milestone)
+
+The native app exposes a **Join Game** form with the initial host address `192.168.1.100` and port `24872`. The address and port remain editable. The client uses Apple's Network.framework TCP connection and a bounded, 10-second line-based control handshake:
+
+- Client sends `SMWNET/1 JOIN\n`.
+- Host replies `SMWNET/1 ACCEPT\n` or `SMWNET/1 REJECT <reason>\n`.
+
+The app declares `NSLocalNetworkUsageDescription` for iOS local-network privacy. This milestone only establishes the direct TCP control channel. It does **not** yet exchange UDP gameplay inputs, start the rollback session, or make the current iOS app a host; the matching host listener and gameplay transport are subsequent work. A successful TCP handshake must not be reported as a verified online co-op session.
