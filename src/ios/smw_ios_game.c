@@ -26,10 +26,6 @@
 #define SMW_IOS_HAS_METAL_PRESENTER 0
 #endif
 
-#if defined(SNESRECOMP_NET)
-#include "netplay/snes_netplay.h"
-#endif
-
 #if defined(SNESRECOMP_NET_ROLLBACK)
 #include "netplay/snes_netplay_rb.h"
 #endif
