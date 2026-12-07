@@ -1,72 +1,88 @@
-# Native iOS / iPadOS host implementation (in progress)
+# Native iOS / iPadOS host implementation
 
-This directory is reserved for the native Apple-platform host. The desktop
-entry point and engine remain authoritative; iOS work must be additive.
+The desktop entry point and engine remain authoritative; iOS work is additive.
+The iOS application has a CMake \x60SMWRecompIOS\x60 bundle target. On macOS,
+CMake's Xcode generator creates the Xcode project and scheme alongside the
+native game/runtime static-library target.
 
-The SMW-specific C descriptor now lives in `src/ios/smw_ios_game.c`. It
-accepts caller-owned ROM bytes and a filesystem path, verifies the ROM identity,
-boots the registered `kSmwGameInfo` through the shared engine entry point,
+## App target
+
+The Xcode app target consists of:
+
+- \x60ios/App/main.m\x60 and the UIKit application delegate / game view controller.
+- The CAMetalLayer renderer in \x60ios/Renderer/\x60.
+- The SMW-specific iOS game descriptor in \x60src/ios/\x60.
+- The framework's native iOS host loop and shared engine static library.
+- UIKit, Metal, QuartzCore, and UniformTypeIdentifiers framework linkage.
+
+The app bundle targets iPhone and iPad (device families 1 and 2) and uses
+iOS 14.0 as its minimum deployment target because the document picker uses
+Uniform Type Identifiers. The desktop executable path is unchanged.
+
+## Generate and build with Xcode
+
+From the repository root on a Mac with Xcode and CMake installed:
+
+\x60\x60\x60sh
+cmake -S . -B build-ios-xcode -G Xcode \\
+  -DCMAKE_SYSTEM_NAME=iOS \\
+  -DCMAKE_OSX_SYSROOT=iphoneos \\
+  -DCMAKE_OSX_ARCHITECTURES=arm64 \\
+  -DCMAKE_BUILD_TYPE=Release \\
+  -DBUILD_TESTING=OFF \\
+  -DSNESRECOMP_ROOT="$PWD/snesrecomp" \\
+  -DSNESRECOMP_SELECTED_EXECUTABLE=SuperMarioWorldSNESRecomp \\
+  -DSNESRECOMP_GENERATED_DIR="$PWD/build-ios-xcode/generated" \\
+  -DSNESRECOMP_SETUP_HOST=ON \\
+  -DSNESRECOMP_BUILD_PROFILE=quick \\
+  -DSNESRECOMP_ENGINE_PATH=hle \\
+  -DFETCHCONTENT_BASE_DIR="$PWD/build-ios-xcode/_deps"
+xcodebuild -list -project build-ios-xcode/SuperMarioWorldSNESRecomp.xcodeproj
+xcodebuild -project build-ios-xcode/SuperMarioWorldSNESRecomp.xcodeproj \\
+  -scheme SMWRecompIOS -configuration Release -sdk iphoneos \\
+  -destination 'generic/platform=iOS' \\
+  -archivePath "$PWD/SMWRecompIOS.xcarchive" archive
+\x60\x60\x60
+
+For a local device archive, select your Apple Account's **Personal Team** in
+Xcode Signing & Capabilities, replace the example bundle identifier with one
+you control, and allow Xcode to manage signing. Do not commit your Team ID,
+certificate, private key, provisioning profile, or local signing xcconfig.
+
+## CI archive and IPA artifact
+
+The `Xcode iOS app archive and unsigned IPA` workflow builds the app bundle
+using the iOS SDK on a macOS runner and uploads the `.xcarchive` plus an
+`.ipa`-formatted container. CI deliberately disables code signing because no
+Apple account credentials or device provisioning profile are stored in the
+repository. **That CI IPA is unsigned and is not installable as-is.** It is a
+compile/archive artifact, not a signed release.
+
+To produce an installable development IPA, open the generated Xcode project
+locally, select your Personal Team, configure a unique bundle identifier, and
+archive with signing enabled. Then use Xcode Organizer's Distribute App flow
+for development export / direct device installation. A free Personal Team
+profile is intended for development installs, not TestFlight or App Store
+distribution, and expires periodically.
+
+## ROM and runtime requirements
+
+The app does not bundle a ROM. The user selects a legally obtained ROM in the
+document picker. The SMW descriptor verifies its identity before startup and
+retains caller-owned ROM bytes for the lifetime of the process.
+
+The descriptor accepts caller-owned ROM bytes and a filesystem path, boots
+the registered `kSmwGameInfo` through the shared engine entry point,
 enables the native two-player co-op runtime, and routes offline input masks
-into `RtlRunFrame`. Once a netplay session is started, it stages the local
-seat, uses the framework's real admission/published-input/finish-frame path,
-and reports transport stalls without advancing simulation. It also registers
-a complete rollback replay callback that runs the SMW raster/IRQ pass with
-pixels suppressed. The game's existing
-`state_save_extra`, `state_load_extra`, snapshot identity and preflight hooks
-remain the source of truth for co-op rollback state. The native app must call `smw_ios_game_configure()` with the selected ROM before
-asking `snesrecomp_ios_game()` for the descriptor; the descriptor intentionally
-returns NULL until a ROM is configured. The caller must wait for
-`smw_ios_game_netplay_ready()` before starting a two-player rollback session.
+into `RtlRunFrame`. When netplay is active, it uses the framework's
+admission/published-input/finish-frame path and reports transport stalls
+without advancing simulation. It also registers the SMW rollback replay
+callback and retains the existing extra-state save/load, snapshot identity,
+and preflight hooks.
 
-The native source layer now includes:
-- A UIKit application delegate and game view controller.
-- Foreground/background lifecycle notifications wired to the shared iOS host's active state.
-- A document picker that reads a user-selected ROM into stable caller-owned memory and configures the SMW descriptor.
-- A CADisplayLink-driven host loop, with simulation stalls kept distinct from fatal frame errors.
-- A CAMetalLayer presenter that uploads the completed PPU BGRA frame, uses nearest-neighbor sampling, and aspect-fits the 256x224 image.
-- A renderer callback connected to the SMW descriptor only on iOS builds; desktop builds do not link the Metal implementation.
-
-**Build limitation:** the repository still has no Xcode project/workspace or iOS app target. These source files are not yet compiled into an app, and the app's native target must link the game/framework objects plus UIKit, Metal, and QuartzCore. The minimum deployment version and engine API availability still need an audit. No iOS compile, simulator launch, IPA, or device test is claimed.
-
-## Development build profile
-
-The intended target is one universal iOS app for iPhone and iPad:
-
-- `TARGETED_DEVICE_FAMILY = 1,2`
-- `SUPPORTED_PLATFORMS = iphoneos iphonesimulator`
-- `ARCHS = arm64`
-- `SUPPORTS_MACCATALYST = NO`
-- Automatic signing with the **Apple Development** identity.
-- No committed Team ID, certificate, provisioning profile, or account data.
-- The minimum iOS deployment version is intentionally unset until the shared
-  engine and all selected dependencies have been audited for API availability.
-
-Once the native app target exists, set `ios/Config/Development.xcconfig` as
-its Base Configuration for the Debug/development configuration. Select your
-Apple Account under Xcode Settings → Accounts, then choose your Personal Team
-under the target's Signing & Capabilities. Replace the example bundle ID with
-a globally unique identifier that you control. Xcode can manage the device
-provisioning profile automatically.
-
-For a local-only override, copy
-`ios/Config/PersonalTeam.xcconfig.example` to
-`ios/Config/PersonalTeam.xcconfig`, customize the bundle identifier, and
-include it after `Development.xcconfig`. The real Team ID may be set locally
-in that ignored file or selected in Xcode. Never commit it.
-
-Personal Team signing is for direct development installs, not TestFlight or
-App Store distribution. Apple Personal Team provisioning expires periodically;
-rebuild and reinstall from Xcode when it expires.
-
-## Build status and next step
-
-This repository currently builds a desktop-oriented C/C++ executable through
-CMake. The settings above do not create an iOS app bundle, launch screen,
-native lifecycle, or IPA. The next required engineering step is to create the actual Xcode app target and link these native sources with the iOS game/framework build, then implement native audio and the iOS netplay transport/session lifecycle before building and testing on physical iPads.
-
-## Do not commit
-
-- Apple ID credentials, Team IDs, certificates, private keys, or provisioning
-  profiles.
-- ROM images or extracted game data.
-- Local signing xcconfigs, Xcode user state, DerivedData, or IPA archives.
+The native app source currently provides UIKit lifecycle handling, a
+CADisplayLink host loop, document-based ROM selection, and Metal frame
+presentation. Native audio-session integration, complete touch/controller
+input UI, and the iOS online transport/session lifecycle still require
+implementation and device validation. No verified online rollback session or
+physical-iPad run is claimed by the app archive workflow.
