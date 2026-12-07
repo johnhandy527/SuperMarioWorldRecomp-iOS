@@ -5,6 +5,8 @@
 #import "ios/ios_host.h"
 #import "src/ios/smw_ios_game.h"
 #import "ios/Renderer/SMWMetalRenderer.h"
+#include <stdlib.h>
+#include <string.h>
 
 @interface SMWGameViewController () <UIDocumentPickerDelegate>
 @property(nonatomic, strong) CAMetalLayer *metalLayer;
@@ -86,6 +88,7 @@
 
   /* The C game descriptor retains the caller-owned ROM bytes for the life of
    * the process. malloc keeps that address stable beyond this callback. */
+  if (self.romBytes) { free(self.romBytes); self.romBytes = NULL; }
   self.romBytes = malloc(data.length);
   if (!self.romBytes) { [self setStatus:@"Not enough memory to load this ROM."]; return; }
   memcpy(self.romBytes, data.bytes, data.length);
