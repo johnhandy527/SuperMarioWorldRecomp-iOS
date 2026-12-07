@@ -34,9 +34,9 @@ typedef struct SmwIOSGameContext {
 static SmwIOSGameContext g_smw_ios_context;
 
 #ifdef SMW_COOP_BUILD
-static const char *smw_ios_display_name = "Super Mario World Co-op";
+#define SMW_IOS_DISPLAY_NAME "Super Mario World Co-op"
 #else
-static const char *smw_ios_display_name = "Super Mario World";
+#define SMW_IOS_DISPLAY_NAME "Super Mario World"
 #endif
 
 static void smw_ios_rollback_frame(uint32_t input_word, uint32_t tick) {
@@ -118,7 +118,7 @@ static void smw_ios_stop(void *opaque) {
 }
 
 static const SnesIOSHostGame g_smw_ios_game = {
-  .display_name = "Super Mario World",
+  .display_name = SMW_IOS_DISPLAY_NAME,
   .context = &g_smw_ios_context,
   .callbacks = {
     .start = smw_ios_start,
