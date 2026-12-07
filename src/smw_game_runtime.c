@@ -1,5 +1,6 @@
 #include "smw_game_runtime.h"
 
+#include <stdio.h>
 #include <string.h>
 
 #include "common_cpu_infra.h"
@@ -11,6 +12,7 @@
 #include "mods/coop/coop_storage.h"
 #include "mods/falcon/smw_falcon_presentation_runtime.h"
 #include "post_mortem.h"
+#include "foreign_controller.h"
 #if SNESRECOMP_ENABLE_LUA
 #include "lua_fire_stream.h"
 #include "lua_bridge.h"
