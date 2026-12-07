@@ -24,23 +24,23 @@ Uniform Type Identifiers. The desktop executable path is unchanged.
 From the repository root on a Mac with Xcode and CMake installed:
 
 ```sh
-cmake -S . -B build-ios-xcode -G Xcode \\
-  -DCMAKE_SYSTEM_NAME=iOS \\
-  -DCMAKE_OSX_SYSROOT=iphoneos \\
-  -DCMAKE_OSX_ARCHITECTURES=arm64 \\
-  -DCMAKE_BUILD_TYPE=Release \\
-  -DBUILD_TESTING=OFF \\
-  -DSNESRECOMP_ROOT="$PWD/snesrecomp" \\
-  -DSNESRECOMP_SELECTED_EXECUTABLE=SuperMarioWorldSNESRecomp \\
-  -DSNESRECOMP_GENERATED_DIR="$PWD/build-ios-xcode/generated" \\
-  -DSNESRECOMP_SETUP_HOST=ON \\
-  -DSNESRECOMP_BUILD_PROFILE=quick \\
-  -DSNESRECOMP_ENGINE_PATH=hle \\
+cmake -S . -B build-ios-xcode -G Xcode \
+  -DCMAKE_SYSTEM_NAME=iOS \
+  -DCMAKE_OSX_SYSROOT=iphoneos \
+  -DCMAKE_OSX_ARCHITECTURES=arm64 \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DBUILD_TESTING=OFF \
+  -DSNESRECOMP_ROOT="$PWD/snesrecomp" \
+  -DSNESRECOMP_SELECTED_EXECUTABLE=SuperMarioWorldSNESRecomp \
+  -DSNESRECOMP_GENERATED_DIR="$PWD/build-ios-xcode/generated" \
+  -DSNESRECOMP_SETUP_HOST=ON \
+  -DSNESRECOMP_BUILD_PROFILE=quick \
+  -DSNESRECOMP_ENGINE_PATH=hle \
   -DFETCHCONTENT_BASE_DIR="$PWD/build-ios-xcode/_deps"
 xcodebuild -list -project build-ios-xcode/SuperMarioWorldSNESRecomp.xcodeproj
-xcodebuild -project build-ios-xcode/SuperMarioWorldSNESRecomp.xcodeproj \\
-  -scheme SMWRecompIOS -configuration Release -sdk iphoneos \\
-  -destination 'generic/platform=iOS' \\
+xcodebuild -project build-ios-xcode/SuperMarioWorldSNESRecomp.xcodeproj \
+  -scheme SMWRecompIOS -configuration Release -sdk iphoneos \
+  -destination 'generic/platform=iOS' \
   -archivePath "$PWD/SMWRecompIOS.xcarchive" archive
 ```
 
