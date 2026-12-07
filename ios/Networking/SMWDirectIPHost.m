@@ -1,5 +1,6 @@
 #import "SMWDirectIPHost.h"
 #include <string.h>
+#include <stdlib.h>
 
 static const NSUInteger kSMWMaximumHandshakeBytes = 1024;
 
@@ -175,7 +176,14 @@ static const NSUInteger kSMWMaximumHandshakeBytes = 1024;
 
 - (void)sendLine:(NSString *)line onConnection:(nw_connection_t)connection closeAfterSend:(BOOL)closeAfterSend {
   NSData *bytes = [line dataUsingEncoding:NSUTF8StringEncoding];
-  dispatch_data_t data = dispatch_data_create(bytes.bytes, bytes.length, self.queue, DISPATCH_DATA_DESTRUCTOR_DEFAULT);
+  void *ownedBytes = malloc(bytes.length);
+  if (!ownedBytes) {
+    nw_connection_cancel(connection);
+    return;
+  }
+  memcpy(ownedBytes, bytes.bytes, bytes.length);
+  dispatch_data_t data = dispatch_data_create(ownedBytes, bytes.length, self.queue,
+      ^(void *buffer, size_t size) { (void)size; free(buffer); });
   nw_connection_send(connection, data, NW_CONNECTION_DEFAULT_MESSAGE_CONTEXT, true, ^(nw_error_t error) {
     if (error || closeAfterSend) nw_connection_cancel(connection);
   });
