@@ -232,7 +232,7 @@ static int16_t g_smwAudioScratch[8192 * 2];
     if (connected) {
       strongSelf.directIPRole = 2;
       strongSelf.directIPPeerAddress = [strongSelf.hostAddressField.text copy];
-      [strongSelf.tryStartDirectIPNetplay];
+      [strongSelf tryStartDirectIPNetplay];
     } else if (strongSelf.directIPRole == 2 && strongSelf.directIPNetplayStarted) {
       [strongSelf stopDirectIPNetplayWithMessage:@"The TCP host connection closed; the game returned to offline mode."];
     }
