@@ -144,6 +144,7 @@ static const char kSMWJoinHello[] = "SMWNET/1 JOIN\n";
         if ([line isEqualToString:@"SMWNET/1 ACCEPT"]) {
           self.handshakeComplete = YES;
           [self reportConnected:YES message:[NSString stringWithFormat:@"Host accepted the direct connection to %@:%@. Gameplay input transport is not active yet.", self.host, self.port]];
+          [self monitorAcceptedConnectionForGeneration:generation];
           return;
         }
         if ([line hasPrefix:@"SMWNET/1 REJECT "]) {
@@ -160,6 +161,27 @@ static const char kSMWJoinHello[] = "SMWNET/1 JOIN\n";
       return;
     }
     [self receiveNextMessageForGeneration:generation];
+  });
+}
+
+- (void)monitorAcceptedConnectionForGeneration:(NSUInteger)generation {
+  nw_connection_t connection = self.connection;
+  if (!connection || generation != self.generation || !self.handshakeComplete) return;
+  __weak typeof(self) weakSelf = self;
+  nw_connection_receive(connection, 1, 512, ^(dispatch_data_t content,
+      nw_content_context_t context, bool isComplete, nw_error_t error) {
+    (void)content; (void)context;
+    __strong typeof(weakSelf) self = weakSelf;
+    if (!self || generation != self.generation || self.connection != connection ||
+        !self.handshakeComplete) return;
+    if (error || isComplete) {
+      self.handshakeComplete = NO;
+      self.connection = nil;
+      nw_connection_cancel(connection);
+      [self reportConnected:NO message:@"The host closed the direct-IP session."];
+      return;
+    }
+    [self monitorAcceptedConnectionForGeneration:generation];
   });
 }
 
