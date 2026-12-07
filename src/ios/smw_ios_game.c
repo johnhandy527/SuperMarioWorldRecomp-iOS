@@ -289,6 +289,16 @@ int smw_ios_game_start_direct_ip_netplay(int is_host, const char *peer_host,
 }
 
 void smw_ios_game_stop_direct_ip_netplay(void) {
+#if defined(SNESRECOMP_NET_ROLLBACK)
+  /* The view controller may stop polling as soon as readiness is reported.
+   * Preserve the terminal transport edge here so graceful teardown and app
+   * shutdown cannot leave an exported trace looking continuously connected. */
+  if (g_smw_ios_trace_udp_connected) {
+    g_smw_ios_trace_udp_connected = 0;
+    snes_netplay_rb_trace_event("udp_disconnected", snes_netplay_sim_tick(),
+        snes_netplay_local_slot(), 0, 0, 0, 0, "UDP session stopped");
+  }
+#endif
 #if defined(SNESRECOMP_NET)
   if (snes_netplay_active()) snes_netplay_shutdown();
 #endif
