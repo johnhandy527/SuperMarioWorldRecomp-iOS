@@ -20,6 +20,9 @@ extern "C" {
  */
 int smw_ios_game_configure(uint8_t *rom, size_t rom_size, const char *rom_path,
                            const SnesIOSHostGame **out_game);
+/* True only after the two-player native co-op roster is selected and the
+ * rollback replay callback has been registered for this machine. */
+int smw_ios_game_netplay_ready(void);
 
 #ifdef __cplusplus
 }
