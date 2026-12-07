@@ -47,6 +47,7 @@ typedef struct SmwIOSGameContext {
 static SmwIOSGameContext g_smw_ios_context;
 static uint16_t g_smw_ios_touch_input[2];
 static uint16_t g_smw_ios_controller_input[2];
+static int g_smw_ios_trace_udp_connected;
 static uint8_t g_smw_ios_pixels[256u * 224u * 4u];
 
 #ifdef SMW_COOP_BUILD
@@ -251,6 +252,7 @@ int smw_ios_game_start_direct_ip_netplay(int is_host, const char *peer_host,
     return -1;
   if (snes_netplay_active())
     return 0;
+  g_smw_ios_trace_udp_connected = 0;
 
   snes_netplay_config_defaults(&config);
   config.enabled = 1;
@@ -308,7 +310,21 @@ void smw_ios_game_configure_telemetry(const char *path, const char *role,
 
 int smw_ios_game_netplay_connected(void) {
 #if defined(SNESRECOMP_NET)
-  return snes_netplay_active() && snes_netplay_is_running();
+  int connected = snes_netplay_active() && snes_netplay_is_running();
+#if defined(SNESRECOMP_NET_ROLLBACK)
+  if (connected && !g_smw_ios_trace_udp_connected) {
+    g_smw_ios_trace_udp_connected = 1;
+    snes_netplay_rb_trace_event("udp_connected", snes_netplay_sim_tick(),
+        snes_netplay_local_slot(), 0, 0, 0, 0,
+        snes_netplay_rollback_active() ? "UDP connected; rollback active"
+                                      : "UDP connected; delay-sync fallback");
+  } else if (!connected && g_smw_ios_trace_udp_connected) {
+    g_smw_ios_trace_udp_connected = 0;
+    snes_netplay_rb_trace_event("udp_disconnected", snes_netplay_sim_tick(),
+        snes_netplay_local_slot(), 0, 0, 0, 0, "UDP session no longer running");
+  }
+#endif
+  return connected;
 #else
   return 0;
 #endif
