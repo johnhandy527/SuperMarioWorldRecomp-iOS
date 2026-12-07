@@ -8,6 +8,10 @@ on:
     paths: ["CMakeLists.txt", "ios/**", "src/**", "overrides/**", "title*.json", "snesrecomp", ".github/workflows/ios-app-build.yml"]
   workflow_dispatch:
 
+concurrency:
+  group: ios-app-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
