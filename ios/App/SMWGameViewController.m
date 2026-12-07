@@ -5,6 +5,7 @@
 #import <QuartzCore/CAMetalLayer.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import "ios/ios_host.h"
+#import "ios/Networking/SMWDirectIPClient.h"
 #import "src/ios/smw_ios_game.h"
 #import "ios/Renderer/SMWMetalRenderer.h"
 #include "common_rtl.h"
@@ -17,6 +18,10 @@
 @property(nonatomic, strong) CADisplayLink *displayLink;
 @property(nonatomic, strong) UILabel *statusLabel;
 @property(nonatomic, strong) UIButton *openRomButton;
+@property(nonatomic, strong) UITextField *hostAddressField;
+@property(nonatomic, strong) UITextField *hostPortField;
+@property(nonatomic, strong) UIButton *joinGameButton;
+@property(nonatomic, strong) SMWDirectIPClient *directIPClient;
 @property(nonatomic, strong) AVAudioEngine *audioEngine;
 @property(nonatomic, strong) AVAudioSourceNode *audioSource;
 @property(nonatomic, strong) NSMutableArray<UIButton *> *touchButtons;
@@ -155,6 +160,45 @@ static int16_t g_smwAudioScratch[8192 * 2];
   [self.openRomButton addTarget:self action:@selector(chooseROM) forControlEvents:UIControlEventTouchUpInside];
   [self.view addSubview:self.openRomButton];
 
+  self.hostAddressField = [[UITextField alloc] initWithFrame:CGRectZero];
+  self.hostAddressField.text = @"192.168.1.100";
+  self.hostAddressField.placeholder = @"Host IP address";
+  self.hostAddressField.borderStyle = UITextBorderStyleRoundedRect;
+  self.hostAddressField.backgroundColor = UIColor.whiteColor;
+  self.hostAddressField.textColor = UIColor.blackColor;
+  self.hostAddressField.autocorrectionType = UITextAutocorrectionTypeNo;
+  self.hostAddressField.autocapitalizationType = UITextAutocapitalizationTypeNone;
+  self.hostAddressField.keyboardType = UIKeyboardTypeURL;
+  self.hostAddressField.translatesAutoresizingMaskIntoConstraints = NO;
+  [self.view addSubview:self.hostAddressField];
+
+  self.hostPortField = [[UITextField alloc] initWithFrame:CGRectZero];
+  self.hostPortField.text = @"24872";
+  self.hostPortField.placeholder = @"Port";
+  self.hostPortField.borderStyle = UITextBorderStyleRoundedRect;
+  self.hostPortField.backgroundColor = UIColor.whiteColor;
+  self.hostPortField.textColor = UIColor.blackColor;
+  self.hostPortField.keyboardType = UIKeyboardTypeNumberPad;
+  self.hostPortField.translatesAutoresizingMaskIntoConstraints = NO;
+  [self.view addSubview:self.hostPortField];
+
+  self.joinGameButton = [UIButton buttonWithType:UIButtonTypeSystem];
+  [self.joinGameButton setTitle:@"Join Game" forState:UIControlStateNormal];
+  self.joinGameButton.titleLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];
+  self.joinGameButton.translatesAutoresizingMaskIntoConstraints = NO;
+  [self.joinGameButton addTarget:self action:@selector(joinDirectIP) forControlEvents:UIControlEventTouchUpInside];
+  [self.view addSubview:self.joinGameButton];
+
+  self.directIPClient = [SMWDirectIPClient new];
+  __weak SMWGameViewController *weakSelf = self;
+  self.directIPClient.statusHandler = ^(BOOL connected, NSString *message) {
+    SMWGameViewController *strongSelf = weakSelf;
+    if (!strongSelf) return;
+    strongSelf.statusLabel.text = message;
+    strongSelf.statusLabel.hidden = NO;
+    [strongSelf.joinGameButton setTitle:(connected ? @"Disconnect" : @"Join Game") forState:UIControlStateNormal];
+  };
+
   NSArray<NSString *> *labels = @[@"B", @"Y", @"Select", @"Start",
       @"↑", @"↓", @"←", @"→", @"A", @"X", @"L", @"R"];
   self.touchButtons = [NSMutableArray arrayWithCapacity:12];
@@ -197,7 +241,18 @@ static int16_t g_smwAudioScratch[8192 * 2];
     [self.statusLabel.leadingAnchor constraintGreaterThanOrEqualToAnchor:self.view.leadingAnchor constant:20],
     [self.statusLabel.trailingAnchor constraintLessThanOrEqualToAnchor:self.view.trailingAnchor constant:-20],
     [self.openRomButton.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
-    [self.openRomButton.topAnchor constraintEqualToAnchor:self.statusLabel.bottomAnchor constant:18]
+    [self.hostAddressField.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+    [self.hostAddressField.topAnchor constraintEqualToAnchor:self.statusLabel.bottomAnchor constant:12],
+    [self.hostAddressField.widthAnchor constraintEqualToConstant:260],
+    [self.hostAddressField.heightAnchor constraintEqualToConstant:38],
+    [self.hostPortField.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+    [self.hostPortField.topAnchor constraintEqualToAnchor:self.hostAddressField.bottomAnchor constant:8],
+    [self.hostPortField.widthAnchor constraintEqualToConstant:260],
+    [self.hostPortField.heightAnchor constraintEqualToConstant:38],
+    [self.joinGameButton.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+    [self.joinGameButton.topAnchor constraintEqualToAnchor:self.hostPortField.bottomAnchor constant:8],
+    [self.openRomButton.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+    [self.openRomButton.topAnchor constraintEqualToAnchor:self.joinGameButton.bottomAnchor constant:12]
   ]];
 
   [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(controllerDidConnect:)
@@ -302,6 +357,30 @@ static int16_t g_smwAudioScratch[8192 * 2];
   self.touchPlayer = (unsigned)selector.selectedSegmentIndex;
 }
 
+- (void)joinDirectIP {
+  [self.hostAddressField resignFirstResponder];
+  [self.hostPortField resignFirstResponder];
+  if (self.directIPClient.isConnected) {
+    [self.directIPClient disconnect];
+    [self.joinGameButton setTitle:@"Join Game" forState:UIControlStateNormal];
+    [self setStatus:@"Disconnected from the direct-IP host."];
+    return;
+  }
+  NSString *host = self.hostAddressField.text ?: @"";
+  NSString *port = self.hostPortField.text ?: @"";
+  NSCharacterSet *nonDigits = [[NSCharacterSet decimalDigitCharacterSet] invertedSet];
+  if (host.length == 0 || port.length == 0 || [port rangeOfCharacterFromSet:nonDigits].location != NSNotFound) {
+    [self setStatus:@"Enter a host IP address and numeric port."];
+    return;
+  }
+  unsigned long portNumber = port.longLongValue;
+  if (portNumber == 0 || portNumber > 65535) {
+    [self setStatus:@"Port must be between 1 and 65535."];
+    return;
+  }
+  [self.directIPClient connectToHost:host port:port];
+}
+
 - (void)chooseROM {
   UIDocumentPickerViewController *picker =
       [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeData]
@@ -350,6 +429,9 @@ static int16_t g_smwAudioScratch[8192 * 2];
   if (![self startAudio]) NSLog(@"[SMW iOS] Game started without an audio output device.");
   self.statusLabel.hidden = YES;
   self.openRomButton.hidden = YES;
+  self.hostAddressField.hidden = YES;
+  self.hostPortField.hidden = YES;
+  self.joinGameButton.hidden = YES;
   self.playerSelector.hidden = NO;
   for (UIButton *control in self.touchButtons) control.hidden = NO;
   self.displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(displayFrame:)];
@@ -390,6 +472,7 @@ static int16_t g_smwAudioScratch[8192 * 2];
 }
 
 - (void)dealloc {
+  [self.directIPClient disconnect];
   [self.displayLink invalidate];
   [self stopAudio];
   smw_ios_game_set_touch_input(0, 0);
