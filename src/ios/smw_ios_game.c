@@ -56,8 +56,8 @@ static void smw_ios_rollback_frame(uint32_t input_word, uint32_t tick) {
    * guest tick, including raster IRQ/HDMA work, while the rollback engine has
    * already suppressed audio and the live SNES renderer. */
   bool was_drawing = PpuSetPixelsRequested(false);
-  if (snesrecomp_host_engine_run_frame(input_word) &&
-      g_rtl_game_info && g_rtl_game_info->draw_ppu_frame)
+  (void)snesrecomp_host_engine_run_frame(input_word);
+  if (g_rtl_game_info && g_rtl_game_info->draw_ppu_frame)
     g_rtl_game_info->draw_ppu_frame();
   PpuSetPixelsRequested(was_drawing);
 }
