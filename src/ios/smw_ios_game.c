@@ -133,7 +133,7 @@ static void smw_ios_complete_raster_frame(void) {
 void smw_ios_game_set_touch_input(unsigned player, uint16_t buttons) {
   if (player < 2) g_smw_ios_touch_input[player] = buttons & 0x0fffu;
 #if defined(SNESRECOMP_NET_ROLLBACK)
-  if (player < 2) snes_netplay_rb_trace_event("ios_touch_input", 0, (int)player,
+  if (player < 2) snes_netplay_rb_trace_event("ios_touch_input", snes_netplay_sim_tick(), (int)player,
       buttons & 0x0fffu, 0, 0, 0, "UIKit touch control mask");
 #endif
 }
@@ -141,7 +141,7 @@ void smw_ios_game_set_touch_input(unsigned player, uint16_t buttons) {
 void smw_ios_game_set_controller_input(unsigned player, uint16_t buttons) {
   if (player < 2) g_smw_ios_controller_input[player] = buttons & 0x0fffu;
 #if defined(SNESRECOMP_NET_ROLLBACK)
-  if (player < 2) snes_netplay_rb_trace_event("ios_controller_input", 0, (int)player,
+  if (player < 2) snes_netplay_rb_trace_event("ios_controller_input", snes_netplay_sim_tick(), (int)player,
       buttons & 0x0fffu, 0, 0, 0, "GameController button mask");
 #endif
 }
