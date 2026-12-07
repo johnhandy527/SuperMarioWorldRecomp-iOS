@@ -41,6 +41,7 @@ static SmwIOSGameContext g_smw_ios_context;
 #define SMW_IOS_DISPLAY_NAME "Super Mario World"
 #endif
 
+#if defined(SNESRECOMP_NET_ROLLBACK)
 static void smw_ios_rollback_frame(uint32_t input_word, uint32_t tick) {
   (void)tick;
   /* Match the desktop rollback callback: execute the complete deterministic
@@ -52,6 +53,7 @@ static void smw_ios_rollback_frame(uint32_t input_word, uint32_t tick) {
     g_rtl_game_info->draw_ppu_frame();
   PpuSetPixelsRequested(was_drawing);
 }
+#endif
 
 static int smw_ios_start(void *opaque) {
   SmwIOSGameContext *ctx = (SmwIOSGameContext *)opaque;
