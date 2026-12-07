@@ -40,6 +40,8 @@
 @property(nonatomic) BOOL directIPNetplayStarted;
 @property(nonatomic) BOOL directIPNetplayReadyReported;
 @property(nonatomic, copy) NSString *directIPPeerAddress;
+- (void)tryStartDirectIPNetplay;
+- (void)stopDirectIPNetplayWithMessage:(NSString *)message;
 @end
 
 static int16_t g_smwAudioScratch[8192 * 2];
@@ -538,6 +540,10 @@ static int16_t g_smwAudioScratch[8192 * 2];
   }
   self.directIPNetplayStarted = YES;
   self.directIPNetplayReadyReported = NO;
+  [self.playerSelector setTitle:(self.directIPRole == 1 ? @"P1" : @"P2") forSegmentAtIndex:0];
+  [self.playerSelector setTitle:@"Remote" forSegmentAtIndex:1];
+  self.playerSelector.selectedSegmentIndex = 0;
+  self.playerSelector.enabled = NO;
   self.statusLabel.text = @"TCP control accepted. Starting the framework UDP session and waiting for the peer…";
   self.statusLabel.hidden = NO;
 }
@@ -548,6 +554,9 @@ static int16_t g_smwAudioScratch[8192 * 2];
   self.directIPNetplayReadyReported = NO;
   self.directIPRole = 0;
   self.directIPPeerAddress = nil;
+  self.playerSelector.enabled = YES;
+  [self.playerSelector setTitle:@"P1" forSegmentAtIndex:0];
+  [self.playerSelector setTitle:@"P2" forSegmentAtIndex:1];
   self.statusLabel.text = message;
   self.statusLabel.hidden = NO;
 }
