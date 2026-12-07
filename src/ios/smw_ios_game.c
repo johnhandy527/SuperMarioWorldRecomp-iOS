@@ -110,6 +110,10 @@ static int smw_ios_start(void *opaque) {
   }
   ctx->started = 1;
 
+  /* Bind the host-owned 256x224 field before the guest raster callback. */
+  if (!g_ppu) return -1;
+  PpuBeginDrawing(g_ppu, g_smw_ios_pixels, 256u * 4u, 0);
+
   /* These are the same title hooks used by the desktop game's ready()
    * callback. They install guest-side SMW instrumentation, not a desktop
    * window or renderer device. The native presenter is a separate host layer. */
@@ -180,7 +184,17 @@ static int smw_ios_run_frame(void *opaque, uint32_t player1, uint32_t player2) {
   return SNES_IOS_FRAME_ADVANCED;
 }
 
-static void smw_ios_present(void *opaque) {\n  (void)opaque;\n  if (g_ppu && g_ppu->renderBuffer)\n    smw_ios_metal_renderer_present(g_ppu->renderBuffer, 256, 224, g_ppu->renderPitch);\n}\n\nstatic void smw_ios_stop(void *opaque) {
+static void smw_ios_present(void *opaque) {
+#if SMW_IOS_HAS_METAL_PRESENTER
+  (void)opaque;
+  if (g_ppu && g_ppu->renderBuffer)
+    smw_ios_metal_renderer_present(g_ppu->renderBuffer, 256, 224, g_ppu->renderPitch);
+#else
+  (void)opaque;
+#endif
+}
+
+static void smw_ios_stop(void *opaque) {
   SmwIOSGameContext *ctx = (SmwIOSGameContext *)opaque;
   if (!ctx || !ctx->started)
     return;
@@ -201,6 +215,7 @@ static const SnesIOSHostGame g_smw_ios_game = {
   .callbacks = {
     .start = smw_ios_start,
     .run_frame = smw_ios_run_frame,
+    .present = smw_ios_present,
     .stop = smw_ios_stop,
   },
 };
