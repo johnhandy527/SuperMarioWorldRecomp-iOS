@@ -93,12 +93,14 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     find_library(SMW_METAL Metal REQUIRED)
     find_library(SMW_QUARTZCORE QuartzCore REQUIRED)
     find_library(SMW_UNIFORM_TYPE_IDENTIFIERS UniformTypeIdentifiers REQUIRED)
+    find_library(SMW_AVFAUDIO AVFAudio REQUIRED)
     target_link_libraries(SMWRecompIOS PRIVATE
         ${SMW_TARGET}
         ${SMW_UIKIT}
         ${SMW_METAL}
         ${SMW_QUARTZCORE}
-        ${SMW_UNIFORM_TYPE_IDENTIFIERS})
+        ${SMW_UNIFORM_TYPE_IDENTIFIERS}
+        ${SMW_AVFAUDIO})
     set_target_properties(SMWRecompIOS PROPERTIES
         MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/ios/Info.plist"
         XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "com.example.smwrecomp.ios"
