@@ -1,4 +1,4 @@
-# iOS / iPadOS host scaffold
+# Native iOS / iPadOS host implementation (in progress)
 
 This directory is reserved for the native Apple-platform host. The desktop
 entry point and engine remain authoritative; iOS work must be additive.
@@ -18,11 +18,15 @@ asking `snesrecomp_ios_game()` for the descriptor; the descriptor intentionally
 returns NULL until a ROM is configured. The caller must wait for
 `smw_ios_game_netplay_ready()` before starting a two-player rollback session.
 
-Current status: **no Xcode project or iOS app target exists yet**. The checked-in
-configuration files define the intended target settings, but they are not
-active until a native app target is added and
-`ios/Config/Development.xcconfig` is selected as that target's Base
-Configuration in Xcode.
+The native source layer now includes:
+- A UIKit application delegate and game view controller.
+- Foreground/background lifecycle notifications wired to the shared iOS host's active state.
+- A document picker that reads a user-selected ROM into stable caller-owned memory and configures the SMW descriptor.
+- A CADisplayLink-driven host loop, with simulation stalls kept distinct from fatal frame errors.
+- A CAMetalLayer presenter that uploads the completed PPU BGRA frame, uses nearest-neighbor sampling, and aspect-fits the 256x224 image.
+- A renderer callback connected to the SMW descriptor only on iOS builds; desktop builds do not link the Metal implementation.
+
+**Build limitation:** the repository still has no Xcode project/workspace or iOS app target. These source files are not yet compiled into an app, and the app's native target must link the game/framework objects plus UIKit, Metal, and QuartzCore. The minimum deployment version and engine API availability still need an audit. No iOS compile, simulator launch, IPA, or device test is claimed.
 
 ## Development build profile
 
@@ -58,13 +62,7 @@ rebuild and reinstall from Xcode when it expires.
 
 This repository currently builds a desktop-oriented C/C++ executable through
 CMake. The settings above do not create an iOS app bundle, launch screen,
-native lifecycle, or IPA. The next required engineering step is to add the UIKit/Metal host and Xcode
-app target, connect its ROM document picker and lifecycle to
-`smw_ios_game_configure()` and `snesrecomp_ios_host_start()` (the current SDL
-callback entry has no ROM-picker integration and therefore cannot launch the
-configured game by itself), then implement
-native rendering/audio and the actual iOS netplay transport/session lifecycle
-before building and testing on physical iPads.
+native lifecycle, or IPA. The next required engineering step is to create the actual Xcode app target and link these native sources with the iOS game/framework build, then implement native audio and the iOS netplay transport/session lifecycle before building and testing on physical iPads.
 
 ## Do not commit
 
