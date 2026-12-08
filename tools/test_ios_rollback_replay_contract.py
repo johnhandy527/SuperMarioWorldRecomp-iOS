@@ -21,7 +21,7 @@ def main():
     rtl = source("snesrecomp/runner/src/common_rtl.c")
     rollback = source("snesrecomp/runner/src/netplay/snes_netplay_rb.c")
 
-    # The rollback host must call the same host-engine frame API as live play,
+    # The rollback host must call the same SMW frame-admission API as live play,
     # then execute the shared raster/IRQ half with pixel output disabled.
     require(ios, "snes_netplay_rb_set_replay_frame(smw_ios_rollback_frame)",
             "iOS callback registration")
