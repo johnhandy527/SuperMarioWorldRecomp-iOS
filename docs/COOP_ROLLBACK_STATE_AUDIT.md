@@ -198,10 +198,7 @@ Run locally after initializing submodules and installing the normal build
 dependencies:
 
 ```sh
-python tools/run_rom_rollback_replay_test.py \\
-  --rom /absolute/path/to/your/authorized/smw.sfc \\
-  --build-dir /tmp/smw-rom-rollback-build \\
-  --cache /tmp/smw-rom-rollback-cache
+python tools/run_rom_rollback_replay_test.py --rom /absolute/path/to/your/authorized/smw.sfc --build-dir /tmp/smw-rom-rollback-build --cache /tmp/smw-rom-rollback-cache
 ```
 
 The portable CI job checks that the harness remains wired to the generated
