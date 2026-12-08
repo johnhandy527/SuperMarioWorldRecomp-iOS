@@ -63,7 +63,11 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
         # or dispatch table. Omit the generated-code-dependent game loop and
         # use explicit non-playable stubs so the native SDK host can be linked.
         # ROM-backed builds retain both original SMW translation units.
-        list(REMOVE_ITEM SMW_IOS_TITLE_SOURCES src/smw_00.c src/smw_rtl.c)
+        list(REMOVE_ITEM SMW_IOS_TITLE_SOURCES
+            src/smw_00.c src/smw_rtl.c
+            src/mods/falcon/smw_falcon_combat_apply.c
+            src/mods/falcon/smw_falcon_presentation_runtime.c
+            src/mods/smw_falcon_plugin.c)
         list(APPEND SMW_IOS_TITLE_SOURCES src/smw_setup_host_stubs.c)
     endif()
     file(READ "${SMW_METADATA}" _smw_metadata_json)
