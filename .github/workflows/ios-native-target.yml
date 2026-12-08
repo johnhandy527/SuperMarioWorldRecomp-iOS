@@ -8,6 +8,7 @@ on:
       - "ios/**"
       - ".github/workflows/ios-native-target.yml"
       - "src/**"
+      - "test/ios/**"
       - "overrides/**"
       - "title*.json"
       - "snesrecomp"
@@ -44,6 +45,9 @@ jobs:
           ninja --version
           python3 --version
           git submodule status --recursive
+
+      - name: Verify deterministic frame and suspension contracts
+        run: python3 -m unittest discover -s test/ios -p 'test_*.py' -v
 
       - name: Configure native iOS target
         run: |
