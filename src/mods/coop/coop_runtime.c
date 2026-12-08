@@ -54,6 +54,10 @@ void SmwCoopEnable(bool on) {
 }
 bool SmwCoopEnabled(void) {return enabled;}
 bool SmwCoopActive(void) {return enabled && selected_count>1;}
+bool SmwCoopRollbackReady(void) {
+    return SmwCoopActive() && machine.actor_count==PRODUCT_PLAYERS &&
+        files_chosen && !choosing && !disconnected;
+}
 CoopMachine *SmwCoopMachine(void) {return SmwCoopActive()?&machine:NULL;}
 bool SmwCoopPersistenceReady(void) {return !enabled || (selected_count && !choosing);}
 uint32_t SmwCoopPlayerCount(void) {return enabled?selected_count:0;}
@@ -207,7 +211,13 @@ static uint32_t smw_coop_rollback_digest(void) {
     uint32_t digest=0;
     /* The framework's master digest includes this callback in its WRAM
      * partition. Use the exact bytes written to the rollback sidecar. */
-    if(SmwCoopActive())(void)coop_machine_digest(&machine,&digest);
+    if(SmwCoopActive() && !coop_machine_digest(&machine,&digest)) {
+        static bool reported;
+        if(!reported) {
+            fprintf(stderr,"[co-op] rollback digest serialization failed; state is not digestible\n");
+            reported=true;
+        }
+    }
     return digest;
 }
 #endif
