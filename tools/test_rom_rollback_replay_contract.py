@@ -53,6 +53,10 @@ def main():
             "test executable entry point")
     require(cmake, "src/rom_rollback_replay_test.c",
             "harness linked with generated title")
+    require(cmake, "option(SMW_ROM_ROLLBACK_REPLAY_TEST",
+            "opt-in CMake test build switch")
+    require(cmake, "SMW_ROM_ROLLBACK_REPLAY_TEST=1",
+            "test build compile definition")
     require(runner, "--define=-DSMW_ROM_ROLLBACK_REPLAY_TEST=1",
             "runner builds the opt-in executable")
     require(runner, "TemporaryDirectory",
