@@ -32,6 +32,7 @@ class UdpImpairmentProxyTests(unittest.TestCase):
         proxy = UdpImpairmentProxy(*sides, burst_loss=4,
                                    burst_probability=1.0, seed=2)
         self.assertEqual([proxy._drop(0) for _ in range(4)], [True] * 4)
+        proxy.burst_probability = 0.0
         self.assertFalse(proxy._drop(0))
         self.assertEqual(proxy.stats["dropped_burst"][0], 4)
 
