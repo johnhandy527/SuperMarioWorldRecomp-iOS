@@ -64,10 +64,12 @@ static uint32_t u32(const uint8_t *p) {
     return (uint32_t)p[0]|((uint32_t)p[1]<<8)|((uint32_t)p[2]<<16)|((uint32_t)p[3]<<24);
 }
 static void put32(uint8_t *p,uint32_t v) {for(unsigned i=0;i<4;++i)p[i]=(uint8_t)(v>>(8*i));}
-static uint32_t crc(const uint8_t *p,size_t n) {
-    uint32_t c=UINT32_MAX;
+static uint32_t crc_update(uint32_t c,const uint8_t *p,size_t n) {
     while(n--) {c^=*p++;for(unsigned k=0;k<8;++k)c=(c>>1)^((0u-(c&1u))&0xedb88320u);}
-    return ~c;
+    return c;
+}
+static uint32_t crc(const uint8_t *p,size_t n) {
+    return ~crc_update(UINT32_MAX,p,n);
 }
 static uint32_t layout_id(void) {
     /* A changed ownership mask must not silently reinterpret an old image. */
@@ -420,7 +422,19 @@ bool coop_machine_digest(const CoopMachine *m,uint32_t *out_digest) {
         scratch=next;capacity=n;
     }
     if(!coop_machine_save(m,scratch,capacity))return false;
-    *out_digest=crc(scratch,n-TRAILER);
+    /* CoopSession carries its own CRC trailer inside the outer machine
+     * record. Folding that nested checksum into a second CRC collapses the
+     * session prefix to a fixed residue, hiding changes to session fields.
+     * Integrity trailers are not simulation state: omit both the nested
+     * session CRC and the outer machine CRC from the peer digest. */
+    size_t core=u32(scratch+40);
+    if(core<TRAILER || core>n-HEADER-TRAILER)return false;
+    size_t session_crc=HEADER+core-TRAILER;
+    uint32_t state=UINT32_MAX;
+    state=crc_update(state,scratch,session_crc);
+    state=crc_update(state,scratch+session_crc+TRAILER,
+                     n-TRAILER-session_crc-TRAILER);
+    *out_digest=~state;
     return true;
 }
 bool coop_machine_load(CoopMachine *m,const void *data,size_t size) {
