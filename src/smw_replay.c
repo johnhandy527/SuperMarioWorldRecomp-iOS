@@ -1,5 +1,6 @@
 /* Title settings and observation regions for the shared diagnostic recorder. */
 #include "smw_replay.h"
+#include "snesrecomp_rom_identity.h"
 #include "smw_rtl.h"
 #include "smw_renderer.h"
 #include "mods/coop/coop_runtime.h"
