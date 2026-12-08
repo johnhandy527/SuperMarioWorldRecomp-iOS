@@ -215,7 +215,7 @@ int smw_ios_game_netplay_ready(void) {
 #if defined(SNESRECOMP_NET_ROLLBACK)
   return g_smw_ios_context.started &&
       g_smw_ios_context.rollback_callback_bound &&
-      SmwCoopActive() && SmwCoopPlayerCount() == 2;
+      SmwCoopRollbackReady() && SmwCoopPlayerCount() == 2;
 #else
   return 0;
 #endif
