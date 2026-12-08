@@ -139,7 +139,7 @@ class UdpImpairmentProxy:
         while self.pending and self.pending[0][0] <= now:
             _, _, direction, payload = heapq.heappop(self.pending)
             try:
-                self.sockets[direction].sendto(payload, self.sides[direction].target)
+                self.sockets[1 - direction].sendto(payload, self.sides[1 - direction].target)
                 self.stats["forwarded"][direction] += 1
             except OSError:
                 self.stats["send_errors"][direction] += 1
