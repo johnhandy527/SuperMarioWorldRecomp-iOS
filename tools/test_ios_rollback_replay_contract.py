@@ -41,6 +41,10 @@ def main():
             "shared iOS generated raster callback")
     require(ios, "smw_ios_complete_raster_frame(false)",
             "live iOS raster completion")
+    require(ios, "SmwRunHostFrame(network_word)",
+            "live iOS netplay frame admission")
+    require(ios, "SmwRunHostFrame(word)",
+            "live iOS offline frame admission")
 
     # Pin the title's actual generated guest driver and simulation bracket.
     require(title, ".run_frame = &RunOneFrameOfGame",
@@ -66,6 +70,8 @@ def main():
             "SMW frame-admission result")
     require(title, "s_smw_frame_admitted = true;",
             "SMW frame-begin admission")
+    require(title, "if(SmwCoopHostFrame(*inputs))",
+            "SMW co-op input admission")
     require(rtl, "g_rtl_game_info->run_frame();",
             "RtlRunFrame generated guest dispatch")
     require(rollback, "s_replay_frame(rb_run_frame_inputs(), tick)",
