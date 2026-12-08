@@ -141,6 +141,10 @@ Personal Team profiles expire after seven days. Rebuild/reinstall from Xcode
 after expiry. Free Personal Team signing is for device development, not
 TestFlight or App Store distribution.
 
+## Snapshot and replay cost profiling
+
+Profile snapshot serialization, ring publication, restore, each digest partition, and replay CPU time before attempting micro-optimizations. Follow [`docs/ROLLBACK_COST_PROFILING.md`](ROLLBACK_COST_PROFILING.md) for instrumentation boundaries, reusable ring-buffer ownership rules, safe digest work, and deterministic acceptance gates. The current adapter already reuses a serialization scratch buffer but makes an owned allocation and full copy for every ring snapshot; remove that copy only through the ring's capture/spare-buffer API after verifying it exists in the pinned submodule and passing its ownership tests.
+
 ## Implementation order
 
 1. Add the iOS host target and compile-only build with the existing game sources.
