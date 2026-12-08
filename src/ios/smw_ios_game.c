@@ -15,6 +15,7 @@
 #include "snesrecomp_rom_identity.h"
 #include "snes/ppu.h"
 #include "smw_renderer.h"
+#include "smw_rtl.h"
 #include "smw_replay.h"
 #include "mods/falcon/smw_falcon_presentation_runtime.h"
 
@@ -61,9 +62,13 @@ static void smw_ios_rollback_frame(uint32_t input_word, uint32_t tick) {
    * live iOS path (RtlRunFrame -> kSmwGameInfo.run_frame ->
    * RunOneFrameOfGame), then its matching raster/IRQ half. */
   bool was_drawing = PpuSetPixelsRequested(false);
-  if (snesrecomp_host_engine_run_frame(input_word))
+  SmwSetRollbackReplay(true);
+  int advanced = snesrecomp_host_engine_run_frame(input_word);
+  SmwSetRollbackReplay(false);
+  if (advanced)
     smw_ios_complete_raster_frame(true);
   else {
+    PpuSetPixelsRequested(was_drawing);
     fprintf(stderr, "[SMW iOS] rollback replay frame was not admitted\n");
     abort();
   }
