@@ -127,8 +127,8 @@ now part of `tools/test_native_coop.py`. It drives the real `CoopSession` and
 frame script:
 
 - Run an on-time authoritative input history to produce the reference digest.
-- Run a predicted history with player 1's frame-10 input missing/neutral.
-- Restore the frame-6 machine snapshot and replay with the corrected frame-10
+- Run a predicted history with player 1's frame-20 input missing/neutral.
+- Restore the frame-6 machine snapshot and replay with the corrected frame-20
   input; require the final canonical machine digest to equal the reference.
 - Require the incorrect prediction to produce a different digest, so the test
   cannot pass without observing a real state divergence and correction.
@@ -144,11 +144,43 @@ network transport. The harness uses a small deterministic frame adapter to
 feed the real policy APIs; it does not claim to execute every native guest
 routine or prove gameplay ability parity for each character.
 
+## Generated-frame rollback callback wiring
+
+The iOS rollback callback now uses the framework's registered replay hook and
+the same SMW frame-admission wrapper as live iOS play. The path is:
+
+`snes_netplay_rb` corrected pad rows -> `smw_ios_rollback_frame` ->
+`SmwRunHostFrame` -> `RtlRunFrame` ->
+`kSmwGameInfo.run_frame` (`RunOneFrameOfGame`) -> shared SMW simulation
+bracket, followed by the same Falcon PPU preparation and
+`SmwDrawPpuFrame` raster/IRQ/HDMA pass as live play.
+
+Replay runs with PPU pixel requests disabled and skips replay-recorder
+"rendered" notifications and the live-only stream tick. This avoids presenting
+intermediate rollback frames while preserving the guest-visible raster work.
+The live and replay paths share `smw_ios_complete_raster_frame`.
+
+
+
+`SmwRunHostFrame` derives success from the title's `SmwFrameBegin` admission
+flag. The pinned framework implementation returns `false` both for a rejected
+frame and after normal completion, despite the host-engine wrapper's success
+comment. The iOS title therefore does not use that wrapper for frame status;
+this keeps the desktop engine untouched and prevents every completed iOS tick
+from being mistaken for a stall.
+
+`tools/test_ios_rollback_replay_contract.py` pins this production source
+call-chain in CI, including the framework rollback callback dispatch. It is a
+source-contract test, not a ROM-backed execution test: the portable delayed
+input/digest test still exercises the co-op policy/machine layer, not the
+generated SMW guest frame code. A ROM-backed run is still required to prove
+that corrected inputs produce matching end-to-end generated-game digests.
+
 ## Remaining verification boundary
 
-The source changes and tests are committed on an isolated audit branch. They
-still need the repository's CI/build environment to compile and execute the
-updated test target. This work does not claim that the test binary has run,
-that the framework rollback suite has been rerun against this fork, or that a
-two-peer rollback replay has been validated. Physical-device build/sign/install
-and device validation are outside this project's current scope.
+The changes are in draft PRs #11 and #12, stacked on the rollback-state
+audit branch. Portable CI is required to compile and run the policy/digest test
+and the source-contract test. The source-contract test does not execute a real
+generated SMW ROM, and no end-to-end generated-game digest comparison or
+two-peer rollback session is claimed. Physical-device build/sign/install and
+device validation are outside this project's current scope.

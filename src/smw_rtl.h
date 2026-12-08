@@ -8,6 +8,10 @@ void RunOneFrameOfGame_Internal();
 
 void SmwDrawPpuFrame(void);
 void RunOneFrameOfGame(void);
+/* Suppress non-simulation recorder hooks while rollback replays prior ticks. */
+void SmwSetRollbackReplay(bool replay);
+/* Execute one SMW frame and report whether its frame_begin admitted it. */
+bool SmwRunHostFrame(uint32_t inputs);
 /* Host reset/NMI gates needed by independent diagnostic checkpoints. */
 uint32_t SmwFrameDriverDiagnosticState(void);
 void SmwRestoreFrameDriverDiagnosticState(uint32_t state);

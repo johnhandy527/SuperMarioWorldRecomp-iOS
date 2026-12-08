@@ -127,16 +127,38 @@ static void SmwOnStateLoaded(uint32 version) {
   s_smw_foreign_chunk_loaded = 0;
 }
 
+static bool s_smw_rollback_replay;
+static bool s_smw_frame_admitted;
+void SmwSetRollbackReplay(bool replay) {
+  s_smw_rollback_replay = replay;
+}
 static bool SmwFrameBegin(uint32_t *inputs) {
-  if(!SnesReplaySessionBegin(inputs)) return false;
-  if(SmwCoopHostFrame(*inputs)) return true;
-  /* A held frame is still a recorder observation, as in the original host. */
-  SnesReplaySessionEnd();
+  s_smw_frame_admitted = false;
+  /* Rollback reuses the guest frame entry, but its historical inputs must not
+   * be appended to (or consumed from) the optional diagnostic replay stream. */
+  if(!s_smw_rollback_replay && !SnesReplaySessionBegin(inputs)) return false;
+  if(SmwCoopHostFrame(*inputs)) {
+    s_smw_frame_admitted = true;
+    return true;
+  }
+  /* A held live frame is still a recorder observation, as in the original host. */
+  if(!s_smw_rollback_replay) SnesReplaySessionEnd();
   return false;
+}
+static void SmwFrameEnd(void) {
+  if(!s_smw_rollback_replay) SnesReplaySessionEnd();
+}
+bool SmwRunHostFrame(uint32_t inputs) {
+  s_smw_frame_admitted = false;
+  /* RtlRunFrame currently returns false on both normal completion and
+   * frame_begin rejection. The title's frame_begin gate is the authoritative
+   * admission result; do not infer it from the framework return value. */
+  (void)RtlRunFrame(inputs);
+  return s_smw_frame_admitted;
 }
 const RtlGameInfo kSmwGameInfo = {
   .frame_begin = SmwFrameBegin,
-  .frame_end = SnesReplaySessionEnd,
+  .frame_end = SmwFrameEnd,
 #ifdef SMW_COOP_BUILD
   .title = "smw_coop",
 #else

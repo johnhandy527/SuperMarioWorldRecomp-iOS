@@ -27,6 +27,7 @@ jobs:
       - name: Test roster, state, hooks and persistence
         run: |
           python tools/test_native_coop.py
+          python tools/test_ios_rollback_replay_contract.py
           python tools/test_coop_hooks.py
           python tools/test_override_block_owners.py
           python tools/test_coop_storage.py
