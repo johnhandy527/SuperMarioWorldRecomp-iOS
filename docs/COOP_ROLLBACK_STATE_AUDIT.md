@@ -209,9 +209,11 @@ implemented but its runtime result remains unverified.
 
 ## Remaining verification boundary
 
-The changes are in draft PRs #11 and #12, stacked on the rollback-state
-audit branch. Portable CI is required to compile and run the policy/digest test
-and the source-contract test. The source-contract test does not execute a real
-generated SMW ROM, and no end-to-end generated-game digest comparison or
-two-peer rollback session is claimed. Physical-device build/sign/install and
-device validation are outside this project's current scope.
+The changes are in draft PRs #11, #12 and #13, stacked in that order on
+the rollback-state audit branch. Portable CI compiles/runs the policy/digest
+tests and checks the generated-game harness wiring. The ROM-backed executable
+is opt-in and must be built and run locally with an identity-matching ROM;
+until that command passes, no successful end-to-end generated-game digest
+comparison or two-peer rollback session is claimed. Physical-device
+build/sign/install and device validation are outside this project's current
+scope.
