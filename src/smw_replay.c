@@ -5,12 +5,14 @@
 #include "mods/coop/coop_runtime.h"
 #include "common_rtl.h"
 #include "cpu_state.h"
-#include "desktop/config.h"
 #include "snes/snes.h"
 #include "snes/apu.h"
 #include "snes/ppu.h"
 #include <stdio.h>
 #include <math.h>
+#if !defined(SNESRECOMP_IOS_NATIVE_HOST)
+#include "desktop/config.h"
+#endif
 extern CpuState g_cpu;
 static unsigned playback_width=256;
 static double playback_aspect=4.0/3.0;
@@ -23,9 +25,13 @@ static void cpu_words(uint64_t words[16]) {
   words[14]=g_cpu.open_bus; words[15]=g_cpu.host_return_valid;
 }
 static unsigned policy(void) {
-  return g_smw_video.enabled | g_smw_video.adaptive_spawns<<1 |
-      g_config.new_renderer<<2 | g_config.no_sprite_limits<<3 |
-      rtl_apu_extended_frame_timing()<<4 | SmwCoopEnabled()<<5 | g_config.enable_audio<<6;
+  unsigned flags = g_smw_video.enabled | g_smw_video.adaptive_spawns<<1 |
+      rtl_apu_extended_frame_timing()<<4 | SmwCoopEnabled()<<5;
+#if !defined(SNESRECOMP_IOS_NATIVE_HOST)
+  flags |= g_config.new_renderer<<2 | g_config.no_sprite_limits<<3 |
+      g_config.enable_audio<<6;
+#endif
+  return flags;
 }
 
 static const char *blocker(void) {
