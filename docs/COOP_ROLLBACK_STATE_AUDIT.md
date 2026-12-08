@@ -38,6 +38,33 @@ are intentionally not serialized: they are storage metadata, not simulation stat
 The session serializer explicitly writes event/action contents rather than their
 allocation capacity.
 
+## Other co-op module state
+
+The audit also checked module-scope state outside `CoopMachine`:
+
+- `coop_simulation.c` execution-depth guards, `bound_actor`, contact-query
+  selectors, per-frame damaged-entity arbitration, goal/room/scene requests,
+  timer snapshots and contact scratch lists are scoped to one guest frame or
+  one nested guest call. `SmwCoopSimulationBegin` resets per-frame selectors
+  and request accumulators; `SmwCoopSimulationEnd` clears the frame-active
+  marker; nested guards/pointers are unwound before the host frame returns.
+  The source explicitly documents that snapshots occur at host frame
+  boundaries with no guest adapter on the stack. These are not persistent
+  rollback state.
+- `contact_query_audits`, trace file handles and trace initialization flags
+  are diagnostic-only and do not affect simulation decisions.
+- `coop_presentation.c`'s static picture/palette buffers are rendering
+  scratch, not gameplay ownership. `coop_storage.c`'s mutex, worker, queue
+  and shutdown flags belong to asynchronous persistence, not frame simulation.
+- `coop_runtime.c`'s `machine` is the serialized gameplay state.
+  `selected_count` is session identity/configuration and is cross-checked
+  against the decoded actor count during preflight. `enabled` is mod/build
+  configuration. `choosing`, `files_chosen` and `disconnected` are lifecycle
+  gates held stable by `SmwCoopRollbackReady`; the corresponding per-player
+  `connected` values that affect simulation remain in the serialized session.
+  `staged`, `staged_size` and `staged_consumed` are temporary load-transaction
+  state, not part of the live simulation.
+
 ## Digest coverage
 
 The framework's SNES digest already covers the CPU, WRAM/SNES tail registers,
