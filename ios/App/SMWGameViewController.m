@@ -385,7 +385,16 @@ static int16_t g_smwAudioScratch[8192 * 2];
 }
 
 - (void)hostDidSuspend {
+  /* Suspension is not a gameplay tick. Stop admitting frames and discard
+   * held inputs so a touch/controller state cannot stick across backgrounding. */
   if (self.hostStarted) snesrecomp_ios_host_set_active(&_host, 0);
+  self.touchInput = 0;
+  smw_ios_game_set_touch_input(0, 0);
+  smw_ios_game_set_touch_input(1, 0);
+  for (NSNumber *player in self.gameControllers)
+    smw_ios_game_set_controller_input(player.unsignedIntValue, 0);
+  for (UIButton *control in self.touchButtons)
+    control.backgroundColor = [UIColor colorWithWhite:0.18 alpha:0.72];
   [self pauseAudio];
 }
 - (void)hostWillResume {
