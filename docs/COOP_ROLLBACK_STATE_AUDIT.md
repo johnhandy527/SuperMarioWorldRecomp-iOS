@@ -67,7 +67,12 @@ Those are not simulation inputs and must not be added to the co-op sidecar diges
 
 ## Transactional restoration tests
 
-The co-op snapshot test now additionally exercises:
+The portable co-op policy test now also checks that changes to session coins,
+actor guest bytes and room metadata move the canonical digest, and that reverting
+each mutation restores the original digest. This is included in the regular
+native co-op test script.
+
+The co-op snapshot-preflight test additionally exercises:
 
 1. A valid `CoopMachine` save/load/save round trip.
 2. A corrupt-CRC machine payload rejected by `coop_machine_load`, with the
