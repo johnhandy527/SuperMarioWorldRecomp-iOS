@@ -178,9 +178,9 @@ that corrected inputs produce matching end-to-end generated-game digests.
 
 ## Remaining verification boundary
 
-The source changes and tests are committed on an isolated audit branch. They
-still need the repository's CI/build environment to compile and execute the
-updated test target. This work does not claim that the test binary has run,
-that the framework rollback suite has been rerun against this fork, or that a
-two-peer rollback replay has been validated. Physical-device build/sign/install
-and device validation are outside this project's current scope.
+The changes are in draft PRs #11 and #12, stacked on the rollback-state
+audit branch. Portable CI is required to compile and run the policy/digest test
+and the source-contract test. The source-contract test does not execute a real
+generated SMW ROM, and no end-to-end generated-game digest comparison or
+two-peer rollback session is claimed. Physical-device build/sign/install and
+device validation are outside this project's current scope.
