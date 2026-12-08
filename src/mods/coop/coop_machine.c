@@ -403,6 +403,7 @@ bool coop_machine_save(const CoopMachine *m,void *data,size_t capacity) {
         put32(p+at,s->level);put32(p+at+4,s->x);put32(p+at+8,s->y);
         put32(p+at+12,s->load_index);put32(p+at+16,s->uses);put32(p+at+20,s->egg);at+=24;
     }
+    if(at+TRAILER!=n)return false;
     put32(p+at,crc(p,at));return true;
 }
 bool coop_machine_digest(const CoopMachine *m,uint32_t *out_digest) {
@@ -419,7 +420,7 @@ bool coop_machine_digest(const CoopMachine *m,uint32_t *out_digest) {
         scratch=next;capacity=n;
     }
     if(!coop_machine_save(m,scratch,capacity))return false;
-    *out_digest=u32(scratch+n-TRAILER);
+    *out_digest=crc(scratch,n-TRAILER);
     return true;
 }
 bool coop_machine_load(CoopMachine *m,const void *data,size_t size) {
