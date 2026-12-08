@@ -13,6 +13,9 @@ CoopMachine *SmwCoopMachine(void);
 bool SmwCoopInstallHooks(void);
 /* Before the initial SRAM read; false means no namespace has been selected. */
 bool SmwCoopPrepareStorage(void);
+#if defined(SMW_ROM_ROLLBACK_REPLAY_TEST)
+bool SmwCoopTestSelectTwoPlayers(void);
+#endif
 bool SmwCoopPersistenceReady(void);
 /* Selected roster for diagnostic reproduction; zero when the mod is off. */
 uint32_t SmwCoopPlayerCount(void);
