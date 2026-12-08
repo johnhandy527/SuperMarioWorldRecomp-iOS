@@ -120,12 +120,3 @@ void smw_falcon_restore_selection(int restored_foreign_state) {
     (void)restored_foreign_state;
 }
 void SmwFalconOnStateLoaded(void) {}
-void smw_falcon_audio_reset(void) {}
-int smw_falcon_audio_activate(const char *cache_dir) {
-    (void)cache_dir;
-    return 0;
-}
-int smw_falcon_audio_is_active(void) { return 0; }
-void smw_falcon_audio_play_events(const ForeignAudioEvents *events) {
-    (void)events;
-}
