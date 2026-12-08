@@ -63,7 +63,7 @@ static void smw_ios_rollback_frame(uint32_t input_word, uint32_t tick) {
   if (snesrecomp_host_engine_run_frame(input_word))
     smw_ios_complete_raster_frame(true);
   else
-    fprintf(stderr, "[SMW iOS] rollback replay frame was not admitted\\n");
+    fprintf(stderr, "[SMW iOS] rollback replay frame was not admitted\n");
   PpuSetPixelsRequested(was_drawing);
 }
 #endif
