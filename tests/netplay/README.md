@@ -1,5 +1,10 @@
 # Automated peer-trace validation
 
+**Network-stress and audio acceptance matrix:** see
+[`docs/NETWORK_STRESS_VALIDATION.md`](../../docs/NETWORK_STRESS_VALIDATION.md)
+for LAN, latency, jitter, loss, relay capability gates, deterministic state
+comparison, and PCM/audio correctness requirements.
+
 This directory contains a paired-peer telemetry trace validator. It is
 intended for traces produced by deterministic tests, in-process peer instances,
 or two local host processes connected through a controllable network
