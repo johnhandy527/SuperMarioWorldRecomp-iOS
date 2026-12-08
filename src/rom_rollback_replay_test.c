@@ -9,7 +9,7 @@
 #include "runner_input.h"
 #include "snes/ppu.h"
 #include "snesrecomp_rom_identity.h"
-#include "smw_ios_game.h"
+#include "ios/smw_ios_game.h"
 #include "smw_renderer.h"
 #include "smw_rtl.h"
 
