@@ -67,6 +67,27 @@ cc -std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror -pthread \
 GitHub Actions runs these portable checks. They validate the proxy, PCM sink,
 and WAV comparator; they do not substitute for running the game executable.
 
+## Source-build and run the game rollback matrix
+
+No prebuilt executable is needed. On a machine with the pinned submodule
+available, CMake/Ninja and the framework build dependencies installed, run:
+
+```sh
+SMW_ROM_PATH=/absolute/path/to/your/original.sfc \
+  bash tests/netplay/run_game_matrix.sh
+```
+
+The script source-builds the title with the pinned `snesrecomp/tools/build_game.py`
+and then runs `rb_loopback.sh` plus the framework's full `rb_sweep.sh`
+matrix. Tune runtime with `RB_LOOPBACK_SECS=45`, `RB_SWEEP_SECS=10`,
+and `SMW_BUILD_JOBS=2`. The game executable is produced in the build
+directory; it is not a checked-in or user-supplied Linux binary.
+
+The build requires the user's own original ROM because the engine regenerates
+the native program from that input. Keep it outside the repository and do not
+upload it as a CI artifact. This hosted PR run therefore validates the portable
+proxy and PCM sink, but does not claim a game-state rollback sweep.
+
 ## Game-state acceptance
 
 For real game sessions, keep game/framework/submodule SHAs, ROM identity,
