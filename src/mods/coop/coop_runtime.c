@@ -138,6 +138,16 @@ bool SmwCoopPrepareStorage(void) {
     RtlSetSaveRoot(PENDING_ROOT);
     return false;
 }
+#if defined(SMW_ROM_ROLLBACK_REPLAY_TEST)
+bool SmwCoopTestSelectTwoPlayers(void) {
+    if(!enabled || !choose_storage(PRODUCT_PLAYERS,false))return false;
+    /* The harness runs in a disposable working directory. It uses the same
+     * native roster and save root as the in-game two-player selection, while
+     * bypassing only the menu interaction. */
+    choosing=false;files_chosen=true;disconnected=false;
+    return SmwCoopRollbackReady();
+}
+#endif
 void SmwCoopResetSession(void) {
     if(!enabled)return;
     files_chosen=choosing=disconnected=false;
