@@ -325,6 +325,21 @@ static void native_states(size_t players) {
         a.actors[i].stored_mount=a.next_entity++;
         a.actors[i].stored_mount_color=(uint32_t)(6+2*(i%4));
     }
+    /* Digest coverage must track the same deterministic bytes as the
+     * machine snapshot, including policy, guest images and native metadata. */
+    uint32_t digest=0,changed=0;
+    assert(coop_machine_digest(&a,&digest));
+    a.session.coins++;
+    assert(coop_machine_digest(&a,&changed) && changed!=digest);
+    a.session.coins--;
+    assert(coop_machine_digest(&a,&changed) && changed==digest);
+    a.actors[0].guest.bytes[0]^=1;
+    assert(coop_machine_digest(&a,&changed) && changed!=digest);
+    a.actors[0].guest.bytes[0]^=1;
+    a.room^=1;
+    assert(coop_machine_digest(&a,&changed) && changed!=digest);
+    a.room^=1;
+    assert(coop_machine_digest(&a,&changed) && changed==digest);
     size_t n=coop_machine_save_size(&a);uint8_t *data=malloc(n),*again=malloc(n);assert(data&&again);
     assert(coop_machine_save(&a,data,n));assert(coop_machine_load(&b,data,n));
     assert(b.actor_count==players && b.room==123 && b.room_initialized);
