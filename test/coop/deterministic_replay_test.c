@@ -128,7 +128,7 @@ static InputFrame input_for(unsigned frame,bool predicted) {
     in.player[1]=(frame%4u==0?INPUT_JUMP:0u) |
                  (frame%2u==0?INPUT_RIGHT:INPUT_LEFT);
     /* Frame 10 arrives late from player 1. Prediction is neutral; the
-     * authoritative/corrected input is RIGHT|JUMP. */
+     * authoritative/corrected input is RIGHT. */
     if(predicted && frame==10)in.player[1]=0;
     return in;
 }
