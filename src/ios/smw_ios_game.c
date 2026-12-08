@@ -42,6 +42,9 @@ typedef struct SmwIOSGameContext {
   uint32_t rom_size;
   char rom_path[2048];
   Snes *machine;
+  /* Next live simulation tick when running offline. Online sessions take
+   * their authoritative tick from the netplay session before admission. */
+  uint32_t simulation_tick;
   int started;
   int boot_attempted;
   int rollback_callback_bound;
@@ -59,15 +62,19 @@ static uint8_t g_smw_ios_pixels[256u * 224u * 4u];
 #endif
 
 #if defined(SNESRECOMP_NET_ROLLBACK)
+static void smw_ios_complete_raster_frame(uint32_t frame);
+
 static void smw_ios_rollback_frame(uint32_t input_word, uint32_t tick) {
-  (void)tick;
-  /* Match the desktop rollback callback: execute the complete deterministic
-   * guest tick, including raster IRQ/HDMA work, while the rollback engine has
-   * already suppressed audio and the live SNES renderer. */
+  /* Use exactly the same title-frame hooks and raster boundary as live
+   * execution. The rollback engine has already suppressed presentation and
+   * audio; tick is the driver's authoritative frame identity. */
   bool was_drawing = PpuSetPixelsRequested(false);
+  smw_game_runtime_begin_sim_frame(tick);
   (void)snesrecomp_host_engine_run_frame(input_word);
   if (g_rtl_game_info && g_rtl_game_info->draw_ppu_frame)
     g_rtl_game_info->draw_ppu_frame();
+  smw_game_runtime_end_sim_frame(NULL, tick);
+  smw_game_runtime_after_frame();
   PpuSetPixelsRequested(was_drawing);
 }
 #endif
@@ -123,13 +130,14 @@ static int smw_ios_start(void *opaque) {
   return 0;
 }
 
-static void smw_ios_complete_raster_frame(void) {
+static void smw_ios_complete_raster_frame(uint32_t frame) {
   /* draw_ppu_frame is the guest raster pass: SMW's H/V IRQ and HDMA work must
-   * run once per simulated frame even before the native surface is presented. */
-  smw_game_runtime_begin_sim_frame(0);
+   * run once per simulated frame even before the native surface is presented.
+   * Live and rollback paths share this exact frame boundary. */
+  smw_game_runtime_begin_sim_frame(frame);
   if (g_rtl_game_info && g_rtl_game_info->draw_ppu_frame)
     g_rtl_game_info->draw_ppu_frame();
-  smw_game_runtime_end_sim_frame(NULL, 0);
+  smw_game_runtime_end_sim_frame(NULL, frame);
   smw_game_runtime_after_frame();
 }
 
@@ -148,24 +156,27 @@ static int smw_ios_run_frame(void *opaque, uint32_t player1, uint32_t player2) {
   if (!ctx || !ctx->started || !ctx->machine)
     return SNES_IOS_FRAME_ERROR;
 
+  uint32_t frame = ctx->simulation_tick;
 #if defined(SNESRECOMP_NET)
   if (snes_netplay_active()) {
     /* Each peer contributes the locally assigned virtual controller. The
-     * netplay facade resolves both seats, publishes them, and selects either
-     * delay admission or the rollback driver's admit path. */
+     * netplay session owns the authoritative tick; a rejected admission does
+     * not execute the guest or consume a simulation frame. */
     int local_player = snes_netplay_input_player();
     uint32_t local_word = local_player == 1 ? player2 : player1;
     snes_netplay_stage_local((uint16_t)(local_word & 0x0fffu));
     if (!snes_netplay_poll_admit())
       return SNES_IOS_FRAME_STALLED;
 
+    frame = snes_netplay_sim_tick();
     uint32_t network_word = snes_netplay_published_inputs() |
         snes_netplay_active_mask();
     if (!snesrecomp_host_engine_run_frame(network_word))
       return SNES_IOS_FRAME_ERROR; /* an admitted network tick may not be dropped */
 
-    smw_ios_complete_raster_frame();
+    smw_ios_complete_raster_frame(frame);
     snes_netplay_finish_frame();
+    ctx->simulation_tick = frame + 1u;
     return SNES_IOS_FRAME_ADVANCED;
   }
 #endif
@@ -175,7 +186,8 @@ static int smw_ios_run_frame(void *opaque, uint32_t player1, uint32_t player2) {
       (3u << 30);
   if (!snesrecomp_host_engine_run_frame(word))
     return SNES_IOS_FRAME_STALLED;
-  smw_ios_complete_raster_frame();
+  smw_ios_complete_raster_frame(frame);
+  ctx->simulation_tick = frame + 1u;
   return SNES_IOS_FRAME_ADVANCED;
 }
 
