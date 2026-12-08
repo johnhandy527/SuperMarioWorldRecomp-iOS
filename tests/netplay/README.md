@@ -67,6 +67,29 @@ cc -std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror -pthread \
 GitHub Actions runs these portable checks. They validate the proxy, PCM sink,
 and WAV comparator; they do not substitute for running the game executable.
 
+## Real LAN integration check
+
+The portable proxy tests run over local UDP sockets; they are not a real
+two-host LAN session. For the iOS direct-IP integration check:
+
+1. Build and install the same app revision on two iPads on the same Wi-Fi
+   network. Load the same locally supplied ROM and select the same co-op
+   roster/settings.
+2. On iPad A, start Host Game. On iPad B, enter A's LAN IPv4 address and
+   the configured TCP port, then Join Game.
+3. Wait for the app to report the gameplay UDP session running; a successful
+   TCP handshake alone is not a gameplay connection.
+4. Play the same scripted co-op sequence for at least five minutes, then
+   preserve both peer JSONL traces and compare confirmed-frame digests.
+5. To capture audio, launch with `SMW_PCM_CAPTURE=1`. Retrieve
+   `smw-audio-capture.wav` from the app Documents container (Simulator:
+   `xcrun simctl get_app_container booted com.example.smwrecomp.ios data`;
+   physical device: use Xcode Devices and Simulators to download the app
+   container). Compare the clean and impaired captures with the comparator.
+
+This LAN procedure still needs to be executed on two independent devices;
+the hosted Linux CI runner does not have access to a user's Wi-Fi or iPads.
+
 ## Source-build and run the game rollback matrix
 
 No prebuilt executable is needed. On a machine with the pinned submodule
