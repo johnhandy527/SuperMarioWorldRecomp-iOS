@@ -1,0 +1,58 @@
+name: Netplay impairment and PCM capture tests
+
+on:
+  pull_request:
+    paths:
+      - "tests/netplay/**"
+      - "ios/Audio/**"
+      - "ios/App/SMWGameViewController.m"
+      - "CMakeLists.txt"
+      - ".github/workflows/netplay-impairment-pcm.yml"
+  push:
+    branches: [netplay/impairment-proxy-pcm-capture]
+    paths:
+      - "tests/netplay/**"
+      - "ios/Audio/**"
+      - "ios/App/SMWGameViewController.m"
+      - "CMakeLists.txt"
+      - ".github/workflows/netplay-impairment-pcm.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  portable-harness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run UDP impairment proxy and PCM comparator tests
+        run: |
+          python -m unittest discover -s tests/netplay -p 'test_*.py' -v
+      - name: Compile and run the PCM capture sink test
+        run: |
+          cc -std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror -pthread \
+            -I ios/Audio ios/Audio/SMWPCMCaptureSink.c \
+            tests/netplay/test_pcm_capture_sink.c -o /tmp/test_pcm_capture_sink
+          /tmp/test_pcm_capture_sink /tmp/smw-pcm-sink-test.wav
+          python - <<'PY'
+          import wave
+          with wave.open("/tmp/smw-pcm-sink-test.wav", "rb") as w:
+              assert w.getnchannels() == 2
+              assert w.getsampwidth() == 2
+              assert w.getframerate() == 48000
+              assert w.getnframes() == 8
+              assert len(w.readframes(8)) == 32
+          print("PCM WAV sink: PASS (stereo S16, 48 kHz, 8 frames)")
+          PY
+      - name: Upload deterministic PCM sink fixture
+        uses: actions/upload-artifact@v4
+        with:
+          name: smw-pcm-capture-sink-fixture
+          path: /tmp/smw-pcm-sink-test.wav
+          if-no-files-found: error
+          retention-days: 7

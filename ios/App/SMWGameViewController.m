@@ -9,7 +9,9 @@
 #import "ios/Networking/SMWDirectIPHost.h"
 #import "src/ios/smw_ios_game.h"
 #import "ios/Renderer/SMWMetalRenderer.h"
+#import "ios/Audio/SMWPCMCaptureSink.h"
 #include "common_rtl.h"
+#include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -27,6 +29,7 @@
 @property(nonatomic, strong) UIButton *hostGameButton;
 @property(nonatomic, strong) AVAudioEngine *audioEngine;
 @property(nonatomic, strong) AVAudioSourceNode *audioSource;
+@property(nonatomic) SMWPCMCaptureSink *pcmCaptureSink;
 @property(nonatomic, strong) NSMutableArray<UIButton *> *touchButtons;
 @property(nonatomic, strong) UISegmentedControl *playerSelector;
 @property(nonatomic, strong) NSMutableDictionary<NSNumber *, GCController *> *gameControllers;
@@ -68,12 +71,31 @@ static int16_t g_smwAudioScratch[8192 * 2];
   double rate = session.sampleRate;
   if (rate < 8000.0 || rate > 192000.0) rate = 48000.0;
   RtlSetAudioOutputRate((int)rate);
+  NSString *captureEnabled = NSProcessInfo.processInfo.environment[@"SMW_PCM_CAPTURE"];
+  if (captureEnabled.length > 0 && ![captureEnabled isEqualToString:@"0"]) {
+    NSURL *documents = [[NSFileManager defaultManager] URLsForDirectory:NSDocumentDirectory
+                                                               inDomains:NSUserDomainMask].firstObject;
+    NSURL *captureURL = [documents URLByAppendingPathComponent:@"smw-audio-capture.wav"];
+    self.pcmCaptureSink = SMWPCMCaptureSinkOpen(captureURL.fileSystemRepresentation,
+        (uint32_t)llround(rate), 2, (size_t)rate * 2u);
+    if (self.pcmCaptureSink)
+      NSLog(@"[SMW iOS] Deterministic PCM capture enabled: %@", captureURL.path);
+    else
+      NSLog(@"[SMW iOS] Could not open deterministic PCM capture sink.");
+  }
   AVAudioFormat *format = [[AVAudioFormat alloc]
       initWithCommonFormat:AVAudioPCMFormatFloat32
                 sampleRate:rate
                   channels:2
                interleaved:NO];
-  if (!format) return NO;
+  if (!format) {
+    if (self.pcmCaptureSink) {
+      SMWPCMCaptureSinkClose(self.pcmCaptureSink, NULL);
+      self.pcmCaptureSink = NULL;
+    }
+    [session setActive:NO error:nil];
+    return NO;
+  }
 
   self.audioEngine = [AVAudioEngine new];
   __weak SMWGameViewController *weakSelf = self;
@@ -91,6 +113,9 @@ static int16_t g_smwAudioScratch[8192 * 2];
           return noErr;
         }
         RtlRenderAudio(g_smwAudioScratch, (int)frameCount, 2);
+        if (strongSelf.pcmCaptureSink)
+          (void)SMWPCMCaptureSinkPushS16(strongSelf.pcmCaptureSink,
+                                         g_smwAudioScratch, frameCount);
         float *left = (float *)outputData->mBuffers[0].mData;
         float *right = (float *)outputData->mBuffers[1].mData;
         if (!left || !right) {
@@ -109,6 +134,10 @@ static int16_t g_smwAudioScratch[8192 * 2];
   if (![self.audioEngine startAndReturnError:&error]) {
     NSLog(@"[SMW iOS] Audio engine start failed: %@", error);
     [self.audioEngine stop];
+    if (self.pcmCaptureSink) {
+      SMWPCMCaptureSinkClose(self.pcmCaptureSink, NULL);
+      self.pcmCaptureSink = NULL;
+    }
     self.audioSource = nil;
     self.audioEngine = nil;
     [session setActive:NO error:nil];
@@ -119,6 +148,15 @@ static int16_t g_smwAudioScratch[8192 * 2];
 
 - (void)stopAudio {
   [self.audioEngine stop];
+  if (self.pcmCaptureSink) {
+    SMWPCMCaptureStats stats = {0};
+    SMWPCMCaptureSinkClose(self.pcmCaptureSink, &stats);
+    self.pcmCaptureSink = NULL;
+    NSLog(@"[SMW iOS] PCM capture finalized: frames=%llu dropped=%llu io_errors=%llu",
+          (unsigned long long)stats.frames_written,
+          (unsigned long long)stats.frames_dropped,
+          (unsigned long long)stats.io_errors);
+  }
   if (self.audioSource && self.audioEngine)
     [self.audioEngine detachNode:self.audioSource];
   self.audioSource = nil;

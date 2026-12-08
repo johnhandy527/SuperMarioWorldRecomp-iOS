@@ -81,6 +81,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
         ios/App/main.m
         ios/App/SMWAppDelegate.m
         ios/App/SMWGameViewController.m
+        ios/Audio/SMWPCMCaptureSink.c
         ios/Networking/SMWDirectIPClient.m
         ios/Networking/SMWDirectIPHost.m
         ios/Renderer/SMWMetalRenderer.m)
