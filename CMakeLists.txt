@@ -57,7 +57,33 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     # The iOS archive is a static game/runtime library consumed by the native
     # UIKit app target. Never compile the desktop process entry point into it.
     set(SMW_IOS_TITLE_SOURCES ${SMW_TITLE_SOURCES})
-    list(REMOVE_ITEM SMW_IOS_TITLE_SOURCES src/main.c)
+    list(REMOVE_ITEM SMW_IOS_TITLE_SOURCES
+        src/main.c
+        # These plugins are coupled to the desktop launcher / SDL dialog UI.
+        # The UIKit host has its own native presentation and lifecycle.
+        src/mods/smw_widescreen_plugin.c
+        src/mods/smw_falcon_plugin.c)
+    # Replace the desktop SDL worker with the native pthread-backed
+    # storage worker; it preserves copied-image ordering without SDL.
+    list(REMOVE_ITEM SMW_IOS_TITLE_SOURCES src/mods/coop/coop_storage.c)
+    list(APPEND SMW_IOS_TITLE_SOURCES src/mods/coop/coop_storage_ios.c)
+    if(SNESRECOMP_SETUP_HOST)
+        # A setup-host validation build has no ROM-derived funcs.h/variables.h
+        # or dispatch table. Omit the generated-code-dependent game loop and
+        # use explicit non-playable stubs so the native SDK host can be linked.
+        # ROM-backed builds retain both original SMW translation units.
+        list(REMOVE_ITEM SMW_IOS_TITLE_SOURCES
+            src/smw_00.c src/smw_rtl.c
+            src/mods/falcon/smw_falcon_combat_apply.c
+            src/mods/falcon/smw_falcon_presentation_runtime.c
+            src/mods/smw_falcon_plugin.c)
+        list(APPEND SMW_IOS_TITLE_SOURCES src/smw_setup_host_stubs.c)
+    endif()
+    if(NOT SNESRECOMP_SETUP_HOST)
+        # The Falcon desktop plugin is intentionally excluded from iOS, but
+        # the shared save-state path still calls its restore hook.
+        list(APPEND SMW_IOS_TITLE_SOURCES src/smw_ios_plugin_stubs.c)
+    endif()
     file(READ "${SMW_METADATA}" _smw_metadata_json)
     string(JSON SMW_IOS_CFG_DIR ERROR_VARIABLE _smw_no_cfg_dir
         GET "${_smw_metadata_json}" cfg_dir)
@@ -71,6 +97,40 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
         CFG_DIR "${SMW_IOS_CFG_DIR}"
         SOURCES ${SMW_IOS_TITLE_SOURCES} ${SMW_OVERRIDE_SOURCES}
         DEFINITIONS ${SMW_DEFINITIONS})
+    # Xcode cannot represent generator-expression source entries that differ
+    # between Debug and Release. The shared diagnostics module adds the
+    # debug-only server through such an entry; it is not part of the iOS host.
+    get_target_property(_smw_ios_sources ${SMW_TARGET} SOURCES)
+    list(FILTER _smw_ios_sources EXCLUDE REGEX "debug_server\\.c")
+    set_property(TARGET ${SMW_TARGET} PROPERTY SOURCES "${_smw_ios_sources}")
+
+    # recomp-net's BSD route-table gateway probe uses net/route.h, which is
+    # absent from the iOS SDK. Keep the portable STUN/relay transports and
+    # disable only this optional local-gateway discovery on iOS.
+    include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/ios_recomp_net_compat.cmake")
+    smw_patch_recomp_net_for_ios_sdk()
+    if(CMAKE_GENERATOR STREQUAL "Xcode")
+        # Xcode cannot encode config-dependent source COMPILE_DEFINITIONS.
+        # The shared diagnostics module attaches Debug-only generator
+        # expressions to runner translation units. Diagnostics are disabled
+        # for this iOS app build; retain all non-config-dependent definitions
+        # (for example the selected native APU implementation).
+        get_target_property(_smw_xcode_sources ${SMW_TARGET} SOURCES)
+        foreach(_smw_source IN LISTS _smw_xcode_sources)
+            if(_smw_source MATCHES "^\\$<")
+                continue()
+            endif()
+            get_source_file_property(_smw_source_definitions
+                "${_smw_source}" COMPILE_DEFINITIONS)
+            if(_smw_source_definitions AND
+               NOT _smw_source_definitions STREQUAL "NOTFOUND")
+                list(FILTER _smw_source_definitions EXCLUDE REGEX "CONFIG:Debug")
+                set_source_files_properties("${_smw_source}"
+                    PROPERTIES COMPILE_DEFINITIONS "${_smw_source_definitions}")
+            endif()
+        endforeach()
+    endif()
+
     # The framework requires every target that ships the preloaded mod catalog
     # to declare it explicitly. This applies to the native iOS game library too.
     snesrecomp_target_mod_catalog(${SMW_TARGET}
