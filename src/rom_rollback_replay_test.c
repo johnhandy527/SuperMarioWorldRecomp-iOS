@@ -1,5 +1,6 @@
 /* ROM-backed rollback replay test. Built only with SMW_ROM_ROLLBACK_REPLAY_TEST.
  * The ROM remains a caller-owned local file and is never copied into the repo. */
+#if defined(SMW_ROM_ROLLBACK_REPLAY_TEST)
 #include "common_rtl.h"
 #include "desktop/host_engine.h"
 #include "mods/coop/coop_runtime.h"
@@ -182,3 +183,5 @@ done:
   free(rom);
   return result;
 }
+
+#endif /* SMW_ROM_ROLLBACK_REPLAY_TEST */
