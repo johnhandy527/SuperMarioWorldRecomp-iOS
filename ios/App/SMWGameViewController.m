@@ -11,6 +11,7 @@
 #import "ios/Renderer/SMWMetalRenderer.h"
 #import "ios/Audio/SMWPCMCaptureSink.h"
 #include "common_rtl.h"
+#include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -87,7 +88,14 @@ static int16_t g_smwAudioScratch[8192 * 2];
                 sampleRate:rate
                   channels:2
                interleaved:NO];
-  if (!format) return NO;
+  if (!format) {
+    if (self.pcmCaptureSink) {
+      SMWPCMCaptureSinkClose(self.pcmCaptureSink, NULL);
+      self.pcmCaptureSink = NULL;
+    }
+    [session setActive:NO error:nil];
+    return NO;
+  }
 
   self.audioEngine = [AVAudioEngine new];
   __weak SMWGameViewController *weakSelf = self;
