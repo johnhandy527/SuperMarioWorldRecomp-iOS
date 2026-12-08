@@ -71,6 +71,18 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
         CFG_DIR "${SMW_IOS_CFG_DIR}"
         SOURCES ${SMW_IOS_TITLE_SOURCES} ${SMW_OVERRIDE_SOURCES}
         DEFINITIONS ${SMW_DEFINITIONS})
+    # Xcode cannot represent generator-expression source entries that differ
+    # between Debug and Release. The shared diagnostics module adds the
+    # debug-only server through such an entry; it is not part of the iOS host.
+    get_target_property(_smw_ios_sources ${SMW_TARGET} SOURCES)
+    list(FILTER _smw_ios_sources EXCLUDE REGEX "debug_server\\.c$")
+    set_property(TARGET ${SMW_TARGET} PROPERTY SOURCES "${_smw_ios_sources}")
+
+    # recomp-net's BSD route-table gateway probe uses net/route.h, which is
+    # absent from the iOS SDK. Keep the portable STUN/relay transports and
+    # disable only this optional local-gateway discovery on iOS.
+    include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/ios_recomp_net_compat.cmake")
+    smw_patch_recomp_net_for_ios_sdk()
     # The framework requires every target that ships the preloaded mod catalog
     # to declare it explicitly. This applies to the native iOS game library too.
     snesrecomp_target_mod_catalog(${SMW_TARGET}
