@@ -19,6 +19,13 @@ static bool safe(const CoopPlayer *p,const CoopPlayer *a,int32_t *x,int32_t *y,v
     if(!a->grounded && !a->swimming && !a->supported_flight) return false;
     *x=a->x; *y=a->y; return true;
 }
+static void machine_unchanged(CoopMachine *m,const void *expected,size_t size) {
+    assert(coop_machine_save_size(m)==size);
+    uint8_t *actual=malloc(size);assert(actual);
+    assert(coop_machine_save(m,actual,size));
+    assert(!memcmp(expected,actual,size));
+    free(actual);
+}
 
 static void roster(size_t count) {
     CoopSession s={0}; assert(coop_session_init(&s,count,60));
@@ -364,6 +371,13 @@ static void native_states(size_t players) {
         assert(f->pending.x==expected->pending.x && f->visible.x==expected->visible.x);
     }
     assert(coop_machine_save(&b,again,n));assert(!memcmp(data,again,n));
+    /* Rejected direct restores preserve the entire live machine, not just its
+     * actor allocation pointer. */
+    uint8_t *bad_machine=malloc(n);assert(bad_machine);
+    memcpy(bad_machine,again,n);bad_machine[n-1]^=1;
+    assert(!coop_machine_load(&b,bad_machine,n));machine_unchanged(&b,again,n);
+    assert(!coop_machine_load(&b,again,n-1));machine_unchanged(&b,again,n);
+    free(bad_machine);
     CoopActor *original=b.actors;
     for(size_t i=0;i<n;++i) {
         data[i]^=0x80;assert(!coop_machine_load(&b,data,n));assert(b.actors==original);data[i]^=0x80;
