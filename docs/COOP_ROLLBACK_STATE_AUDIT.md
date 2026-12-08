@@ -76,8 +76,12 @@ be restored by rollback without contributing to the peer state digest.
 This branch closes that gap:
 
 - `coop_machine_digest` computes the digest from the exact bytes emitted by
-  `coop_machine_save`, including its schema/layout identity and CRC. Snapshot
-  coverage and co-op digest coverage therefore share one serializer.
+  `coop_machine_save`, including schema/layout identity and every simulation
+  field. It excludes the nested session CRC and outer machine CRC: these are
+  integrity trailers, not simulation state, and folding an inner CRC into a
+  second CRC can collapse the session prefix to a fixed residue. Snapshot
+  coverage and co-op digest coverage therefore share one serializer without
+  hashing derived checksum bytes.
 - `SmwCoopInstallHooks` registers the co-op digest callback when rollback is
   compiled in. An active co-op machine contributes its canonical digest; an
   inactive co-op runtime contributes zero.
