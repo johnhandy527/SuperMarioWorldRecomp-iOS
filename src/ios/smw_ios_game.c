@@ -72,7 +72,7 @@ static int smw_ios_execute_rollback_frame(uint32_t input_word, uint32_t tick) {
 
 static void smw_ios_rollback_frame(uint32_t input_word, uint32_t tick) {
   if (!smw_ios_execute_rollback_frame(input_word, tick)) {
-    fprintf(stderr, "[SMW iOS] rollback replay frame was not admitted\\n");
+    fprintf(stderr, "[SMW iOS] rollback replay frame was not admitted\n");
     abort();
   }
 }
