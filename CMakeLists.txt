@@ -58,6 +58,12 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     # UIKit app target. Never compile the desktop process entry point into it.
     set(SMW_IOS_TITLE_SOURCES ${SMW_TITLE_SOURCES})
     list(REMOVE_ITEM SMW_IOS_TITLE_SOURCES src/main.c)
+    if(SNESRECOMP_SETUP_HOST)
+        # A setup-host validation build has no ROM-derived funcs.h/variables.h.
+        # This translation unit calls generated SMW dispatch symbols and is
+        # compiled into the real game target only after ROM code is generated.
+        list(REMOVE_ITEM SMW_IOS_TITLE_SOURCES src/smw_00.c)
+    endif()
     file(READ "${SMW_METADATA}" _smw_metadata_json)
     string(JSON SMW_IOS_CFG_DIR ERROR_VARIABLE _smw_no_cfg_dir
         GET "${_smw_metadata_json}" cfg_dir)
