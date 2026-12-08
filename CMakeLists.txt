@@ -59,10 +59,12 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     set(SMW_IOS_TITLE_SOURCES ${SMW_TITLE_SOURCES})
     list(REMOVE_ITEM SMW_IOS_TITLE_SOURCES src/main.c)
     if(SNESRECOMP_SETUP_HOST)
-        # A setup-host validation build has no ROM-derived funcs.h/variables.h.
-        # This translation unit calls generated SMW dispatch symbols and is
-        # compiled into the real game target only after ROM code is generated.
-        list(REMOVE_ITEM SMW_IOS_TITLE_SOURCES src/smw_00.c)
+        # A setup-host validation build has no ROM-derived funcs.h/variables.h
+        # or dispatch table. Omit the generated-code-dependent game loop and
+        # use explicit non-playable stubs so the native SDK host can be linked.
+        # ROM-backed builds retain both original SMW translation units.
+        list(REMOVE_ITEM SMW_IOS_TITLE_SOURCES src/smw_00.c src/smw_rtl.c)
+        list(APPEND SMW_IOS_TITLE_SOURCES src/smw_setup_host_stubs.c)
     endif()
     file(READ "${SMW_METADATA}" _smw_metadata_json)
     string(JSON SMW_IOS_CFG_DIR ERROR_VARIABLE _smw_no_cfg_dir
