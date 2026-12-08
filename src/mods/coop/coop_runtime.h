@@ -7,6 +7,8 @@
 void SmwCoopEnable(bool enabled);
 bool SmwCoopEnabled(void);
 bool SmwCoopActive(void);
+/* Rollback is admitted only after the co-op file/menu state is settled. */
+bool SmwCoopRollbackReady(void);
 CoopMachine *SmwCoopMachine(void);
 bool SmwCoopInstallHooks(void);
 /* Before the initial SRAM read; false means no namespace has been selected. */
