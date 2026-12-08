@@ -1,3 +1,9 @@
+#ifdef SMW_ROM_ROLLBACK_REPLAY_TEST
+int smw_rom_rollback_replay_test_main(int argc, char **argv);
+int main(int argc, char **argv) {
+  return smw_rom_rollback_replay_test_main(argc, argv);
+}
+#else
 /* Mario World identity and composition; the engine owns the desktop host. */
 #include "desktop/host_main.h"
 #include "desktop/config.h"
@@ -183,3 +189,4 @@ int main(int argc,char **argv) {
   };
   return snesrecomp_desktop_main(&game,argc,argv);
 }
+\n#endif /* SMW_ROM_ROLLBACK_REPLAY_TEST */
