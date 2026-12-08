@@ -63,6 +63,10 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
         # The UIKit host has its own native presentation and lifecycle.
         src/mods/smw_widescreen_plugin.c
         src/mods/smw_falcon_plugin.c)
+    # Replace the desktop SDL worker with the native pthread-backed
+    # storage worker; it preserves copied-image ordering without SDL.
+    list(REMOVE_ITEM SMW_IOS_TITLE_SOURCES src/mods/coop/coop_storage.c)
+    list(APPEND SMW_IOS_TITLE_SOURCES src/mods/coop/coop_storage_ios.c)
     if(SNESRECOMP_SETUP_HOST)
         # A setup-host validation build has no ROM-derived funcs.h/variables.h
         # or dispatch table. Omit the generated-code-dependent game loop and
