@@ -44,6 +44,7 @@ void SmwRendererEndActor(void);
 /* Latch scene RAM and completed OAM ownership together, immediately before NMI. */
 void SmwRendererLatchFrame(void);
 void SmwRendererResetScene(void);
+void SmwRendererInstallHooks(void);
 void SmwRendererSpawnFrame(void);
 struct SaveLoadInfo;
 void SmwRendererSaveExtra(struct SaveLoadInfo *sli);
