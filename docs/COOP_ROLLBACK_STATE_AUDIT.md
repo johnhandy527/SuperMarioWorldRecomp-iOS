@@ -127,7 +127,7 @@ now part of `tools/test_native_coop.py`. It drives the real `CoopSession` and
 frame script:
 
 - Run an on-time authoritative input history to produce the reference digest.
-- Run a predicted history with player 1's frame-10 input missing/neutral.
+- Run a predicted history with player 1's frame-20 input missing/neutral.
 - Restore the frame-6 machine snapshot and replay with the corrected frame-10
   input; require the final canonical machine digest to equal the reference.
 - Require the incorrect prediction to produce a different digest, so the test
