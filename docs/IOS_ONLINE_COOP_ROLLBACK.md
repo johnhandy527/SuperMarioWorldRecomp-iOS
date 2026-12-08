@@ -150,10 +150,14 @@ TestFlight or App Store distribution.
    session mode.
 5. Add touchscreen/GameController input, lifecycle handling, and audio/render
    integration.
-6. Run two-device soak tests on Wi-Fi and internet relay; record RTT, rollback
-   depth, resimulation count, digest forks, and reconnect outcomes.
-7. Document Personal Team signing and produce a development IPA only after the
-   device build and entitlement checks pass.
+6. Run automated two-peer soak tests with deterministic delay, jitter, packet
+   loss, reordering, burst loss, and disconnect/reconnect injection. Record
+   simulated RTT, rollback depth, resimulation count, digest forks, and
+   recovery outcomes. Physical-device testing is not a correctness or release
+   gate.
+7. Build and validate the iOS target with automated compile/simulator checks
+   where available, then document Personal Team signing and produce a
+   development IPA. Installing on or testing with physical devices is optional.
 
 ## Acceptance boundary
 
