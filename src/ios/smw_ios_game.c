@@ -65,9 +65,12 @@ static void smw_ios_rollback_frame(uint32_t input_word, uint32_t tick) {
    * guest tick, including raster IRQ/HDMA work, while the rollback engine has
    * already suppressed audio and the live SNES renderer. */
   bool was_drawing = PpuSetPixelsRequested(false);
+  smw_game_runtime_begin_sim_frame(tick);
   (void)snesrecomp_host_engine_run_frame(input_word);
   if (g_rtl_game_info && g_rtl_game_info->draw_ppu_frame)
     g_rtl_game_info->draw_ppu_frame();
+  smw_game_runtime_end_sim_frame(NULL, tick);
+  smw_game_runtime_after_frame();
   PpuSetPixelsRequested(was_drawing);
 }
 #endif
@@ -123,13 +126,12 @@ static int smw_ios_start(void *opaque) {
   return 0;
 }
 
-static void smw_ios_complete_raster_frame(void) {
+static void smw_ios_complete_raster_frame(uint32_t frame) {
   /* draw_ppu_frame is the guest raster pass: SMW's H/V IRQ and HDMA work must
    * run once per simulated frame even before the native surface is presented. */
-  smw_game_runtime_begin_sim_frame(0);
   if (g_rtl_game_info && g_rtl_game_info->draw_ppu_frame)
     g_rtl_game_info->draw_ppu_frame();
-  smw_game_runtime_end_sim_frame(NULL, 0);
+  smw_game_runtime_end_sim_frame(NULL, frame);
   smw_game_runtime_after_frame();
 }
 
@@ -161,10 +163,12 @@ static int smw_ios_run_frame(void *opaque, uint32_t player1, uint32_t player2) {
 
     uint32_t network_word = snes_netplay_published_inputs() |
         snes_netplay_active_mask();
+    uint32_t frame = (uint32_t)snes_frame_counter;
+    smw_game_runtime_begin_sim_frame(frame);
     if (!snesrecomp_host_engine_run_frame(network_word))
       return SNES_IOS_FRAME_ERROR; /* an admitted network tick may not be dropped */
 
-    smw_ios_complete_raster_frame();
+    smw_ios_complete_raster_frame(frame);
     snes_netplay_finish_frame();
     return SNES_IOS_FRAME_ADVANCED;
   }
@@ -173,9 +177,11 @@ static int smw_ios_run_frame(void *opaque, uint32_t player1, uint32_t player2) {
   uint32_t word = SnesInputPackSeat((uint16_t)(player1 & SNES_INPUT_SEAT_MASK), 0) |
       SnesInputPackSeat((uint16_t)(player2 & SNES_INPUT_SEAT_MASK), 1) |
       (3u << 30);
+  uint32_t frame = (uint32_t)snes_frame_counter;
+  smw_game_runtime_begin_sim_frame(frame);
   if (!snesrecomp_host_engine_run_frame(word))
     return SNES_IOS_FRAME_STALLED;
-  smw_ios_complete_raster_frame();
+  smw_ios_complete_raster_frame(frame);
   return SNES_IOS_FRAME_ADVANCED;
 }
 
