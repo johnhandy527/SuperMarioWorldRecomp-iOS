@@ -66,6 +66,52 @@ class UdpImpairmentProxyTests(unittest.TestCase):
             peer_b.close()
         self.assertFalse(thread.is_alive())
 
+    def test_fixed_delay_is_applied_in_both_directions(self):
+        peer_a = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        peer_b = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        peer_a.bind(("127.0.0.1", 0))
+        peer_b.bind(("127.0.0.1", 0))
+        peer_a.settimeout(1.0)
+        peer_b.settimeout(1.0)
+        proxy_a = ("127.0.0.1", free_port())
+        proxy_b = ("127.0.0.1", free_port())
+        proxy = UdpImpairmentProxy(
+            Side(proxy_a, peer_a.getsockname()),
+            Side(proxy_b, peer_b.getsockname()), delay_ms=15, seed=17)
+
+        def echo_peer():
+            try:
+                payload, source = peer_b.recvfrom(64)
+                peer_b.sendto(payload, source)
+            except OSError:
+                pass
+
+        echo = threading.Thread(target=echo_peer, daemon=True)
+        thread = threading.Thread(target=proxy.run, kwargs={"stats_interval": 0},
+                                  daemon=True)
+        try:
+            thread.start()
+            deadline = time.monotonic() + 1
+            while len(proxy.sockets) != 2 and time.monotonic() < deadline:
+                time.sleep(0.005)
+            echo.start()
+            started = time.monotonic()
+            peer_a.sendto(b"round-trip", proxy_a)
+            self.assertEqual(peer_a.recvfrom(64)[0], b"round-trip")
+            self.assertGreaterEqual(time.monotonic() - started, 0.02)
+        finally:
+            proxy.running = False
+            thread.join(timeout=1)
+            peer_a.close()
+            peer_b.close()
+
+    def test_full_loss_drops_every_packet(self):
+        sides = (Side(("127.0.0.1", 1), ("127.0.0.1", 2)),
+                 Side(("127.0.0.1", 3), ("127.0.0.1", 4)))
+        proxy = UdpImpairmentProxy(*sides, loss=1.0, seed=31)
+        self.assertTrue(all(proxy._drop(0) for _ in range(20)))
+        self.assertEqual(proxy.stats["dropped_random"][0], 20)
+
 
 if __name__ == "__main__":
     unittest.main()
