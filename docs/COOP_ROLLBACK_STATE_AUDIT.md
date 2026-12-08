@@ -144,6 +144,29 @@ network transport. The harness uses a small deterministic frame adapter to
 feed the real policy APIs; it does not claim to execute every native guest
 routine or prove gameplay ability parity for each character.
 
+## Generated-frame rollback callback wiring
+
+The iOS rollback callback now uses the framework's registered replay hook and
+the same host-engine frame entry as live iOS play. The path is:
+
+`snes_netplay_rb` corrected pad rows -> `smw_ios_rollback_frame` ->
+`snesrecomp_host_engine_run_frame` -> `RtlRunFrame` ->
+`kSmwGameInfo.run_frame` (`RunOneFrameOfGame`) -> shared SMW simulation
+bracket, followed by the same Falcon PPU preparation and
+`SmwDrawPpuFrame` raster/IRQ/HDMA pass as live play.
+
+Replay runs with PPU pixel requests disabled and skips replay-recorder
+"rendered" notifications and the live-only stream tick. This avoids presenting
+intermediate rollback frames while preserving the guest-visible raster work.
+The live and replay paths share `smw_ios_complete_raster_frame`.
+
+`tools/test_ios_rollback_replay_contract.py` pins this production source
+call-chain in CI, including the framework rollback callback dispatch. It is a
+source-contract test, not a ROM-backed execution test: the portable delayed
+input/digest test still exercises the co-op policy/machine layer, not the
+generated SMW guest frame code. A ROM-backed run is still required to prove
+that corrected inputs produce matching end-to-end generated-game digests.
+
 ## Remaining verification boundary
 
 The source changes and tests are committed on an isolated audit branch. They
