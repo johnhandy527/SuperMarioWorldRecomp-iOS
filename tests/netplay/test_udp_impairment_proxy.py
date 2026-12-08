@@ -131,7 +131,7 @@ class UdpImpairmentProxyTests(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertEqual(duplicated, 20)
         self.assertEqual(duplicated_again, 20)
-        delivery_order = [int(item[3]) for item in first[::2]]
+        delivery_order = [int(item[3]) for item in first if item[1] % 2 == 1]
         self.assertNotEqual(delivery_order, list(range(20)))
 
 
