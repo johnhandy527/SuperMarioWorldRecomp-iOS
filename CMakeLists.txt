@@ -75,6 +75,11 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
             src/mods/smw_falcon_plugin.c)
         list(APPEND SMW_IOS_TITLE_SOURCES src/smw_setup_host_stubs.c)
     endif()
+    if(NOT SNESRECOMP_SETUP_HOST)
+        # The Falcon desktop plugin is intentionally excluded from iOS, but
+        # the shared save-state path still calls its restore hook.
+        list(APPEND SMW_IOS_TITLE_SOURCES src/smw_ios_plugin_stubs.c)
+    endif()
     file(READ "${SMW_METADATA}" _smw_metadata_json)
     string(JSON SMW_IOS_CFG_DIR ERROR_VARIABLE _smw_no_cfg_dir
         GET "${_smw_metadata_json}" cfg_dir)
