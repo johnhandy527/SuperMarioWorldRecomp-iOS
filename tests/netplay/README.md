@@ -75,6 +75,17 @@ Each line is one JSON object. Required events:
 The validator compares matching **confirmed** frame digests only. Predicted
 frames can differ transiently while peers await late inputs.
 
+## Snapshot and replay profiling
+
+For performance runs, collect high-resolution timings for snapshot serialization,
+ring publication, snapshot restore, full and per-partition state digests, and
+per-tick/whole-span replay CPU. Include allocation counts and snapshot byte
+sizes. Preserve the same build, input trace, impairment seed, and ring/prediction
+settings across comparisons. See [the cost profiling plan](../../docs/ROLLBACK_COST_PROFILING.md)
+for the measurement boundaries, reusable-buffer ownership requirements, and
+correctness gates. Do not report a speedup until the deterministic peer traces
+and confirmed digests still match.
+
 ## Run the validator
 
 ```sh
