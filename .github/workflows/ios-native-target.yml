@@ -18,6 +18,7 @@ on:
       - "ios/**"
       - ".github/workflows/ios-native-target.yml"
       - "src/**"
+      - "test/ios/**"
       - "overrides/**"
       - "title*.json"
       - "snesrecomp"
