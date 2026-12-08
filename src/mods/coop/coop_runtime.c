@@ -14,6 +14,9 @@
 #include "common_rtl.h"
 #include "snes/interp_bridge.h"
 #include "util.h"
+#if defined(SNESRECOMP_NET_ROLLBACK)
+#include "netplay/snes_state_digest.h"
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -199,7 +202,19 @@ static void interpreted_hook(CpuState *cpu,uint32_t pc) {
     uint32_t target=SmwCoopGuestHook(cpu,pc);
     if(target)interp_bridge_pre_opcode_redirect(target);
 }
+#if defined(SNESRECOMP_NET_ROLLBACK)
+static uint32_t smw_coop_rollback_digest(void) {
+    uint32_t digest=0;
+    /* The framework's master digest includes this callback in its WRAM
+     * partition. Use the exact bytes written to the rollback sidecar. */
+    if(SmwCoopActive())(void)coop_machine_digest(&machine,&digest);
+    return digest;
+}
+#endif
 bool SmwCoopInstallHooks(void) {
+#if defined(SNESRECOMP_NET_ROLLBACK)
+    snes_state_digest_set_extra(smw_coop_rollback_digest);
+#endif
     if(!enabled)return true;
 #define COOP_HOOK(pc) if(!interp_bridge_add_pre_opcode_hook(pc,interpreted_hook))return false;
 #define COOP_HOOK_INSIDE(pc,owner) COOP_HOOK(pc)
