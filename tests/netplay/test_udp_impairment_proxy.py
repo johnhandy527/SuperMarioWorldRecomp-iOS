@@ -112,6 +112,28 @@ class UdpImpairmentProxyTests(unittest.TestCase):
         self.assertTrue(all(proxy._drop(0) for _ in range(20)))
         self.assertEqual(proxy.stats["dropped_random"][0], 20)
 
+    def test_seeded_jitter_reorder_and_duplicate_schedule(self):
+        from unittest.mock import patch
+
+        sides = (Side(("127.0.0.1", 1), ("127.0.0.1", 2)),
+                 Side(("127.0.0.1", 3), ("127.0.0.1", 4)))
+
+        def scheduled(seed):
+            proxy = UdpImpairmentProxy(*sides, delay_ms=20, jitter_ms=20,
+                                       reorder=1.0, duplicate=1.0, seed=seed)
+            with patch("udp_impairment_proxy.time.monotonic", return_value=100.0):
+                for index in range(20):
+                    proxy._schedule(0, str(index).encode())
+            return sorted(proxy.pending), proxy.stats["duplicated"][0]
+
+        first, duplicated = scheduled(9)
+        second, duplicated_again = scheduled(9)
+        self.assertEqual(first, second)
+        self.assertEqual(duplicated, 20)
+        self.assertEqual(duplicated_again, 20)
+        delivery_order = [int(item[3]) for item in first[::2]]
+        self.assertNotEqual(delivery_order, list(range(20)))
+
 
 if __name__ == "__main__":
     unittest.main()
