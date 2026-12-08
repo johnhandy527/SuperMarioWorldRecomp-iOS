@@ -55,24 +55,31 @@ static SmwIOSGameContext g_smw_ios_context;
 static void smw_ios_complete_raster_frame(bool replay);
 
 #if defined(SNESRECOMP_NET_ROLLBACK)
-static void smw_ios_rollback_frame(uint32_t input_word, uint32_t tick) {
+static int smw_ios_execute_rollback_frame(uint32_t input_word, uint32_t tick) {
   (void)tick;
-  /* The framework has already loaded the rollback snapshot and published
-   * this tick's corrected pad row. Run the exact host frame entry used by the
-   * live iOS path (RtlRunFrame -> kSmwGameInfo.run_frame ->
-   * RunOneFrameOfGame), then its matching raster/IRQ half. */
+  /* Run the exact generated guest + raster path used by a rollback callback.
+   * The framework has already restored the checkpoint and published this
+   * tick's corrected pad row. */
   bool was_drawing = PpuSetPixelsRequested(false);
   SmwSetRollbackReplay(true);
   int advanced = SmwRunHostFrame(input_word);
   SmwSetRollbackReplay(false);
   if (advanced)
     smw_ios_complete_raster_frame(true);
-  else {
-    PpuSetPixelsRequested(was_drawing);
+  PpuSetPixelsRequested(was_drawing);
+  return advanced;
+}
+
+static void smw_ios_rollback_frame(uint32_t input_word, uint32_t tick) {
+  if (!smw_ios_execute_rollback_frame(input_word, tick)) {
     fprintf(stderr, "[SMW iOS] rollback replay frame was not admitted\n");
     abort();
   }
-  PpuSetPixelsRequested(was_drawing);
+}
+
+#if defined(SMW_ROM_ROLLBACK_REPLAY_TEST)
+int smw_ios_rom_replay_test_frame(uint32_t input_word, uint32_t tick) {
+  return smw_ios_execute_rollback_frame(input_word, tick);
 }
 #endif
 

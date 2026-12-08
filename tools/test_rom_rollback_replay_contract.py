@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""Guard the opt-in generated-ROM rollback test and its local-only ROM flow."""
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+def read(path):
+    p = ROOT / path
+    if not p.is_file():
+        raise SystemExit(f"missing ROM replay test source: {path}")
+    return p.read_text(encoding="utf-8")
+
+def require(text, token, where):
+    if token not in text:
+        raise SystemExit(f"{where}: missing {token!r}")
+
+def main():
+    harness = read("src/rom_rollback_replay_test.c")
+    ios = read("src/ios/smw_ios_game.c")
+    coop = read("src/mods/coop/coop_runtime.c")
+    main_source = read("src/main.c")
+    cmake = read("CMakeLists.txt")
+    runner = read("tools/run_rom_rollback_replay_test.py")
+
+    require(harness, "snesrecomp_host_engine_boot(&kSmwGameInfo",
+            "ROM test boot")
+    require(harness, "snes_rom_identity_check_image",
+            "ROM identity gate")
+    require(harness, "SmwCoopTestSelectTwoPlayers()",
+            "native two-player roster setup")
+    require(harness, "RtlRollbackSaveToMemory",
+            "framework rollback snapshot capture")
+    require(harness, "RtlRollbackLoadFromMemory",
+            "framework transactional rollback restore")
+    require(harness, "smw_ios_rom_replay_test_frame",
+            "production iOS rollback callback execution")
+    require(harness, "snes_state_digest_parts",
+            "full generated-game digest capture")
+    require(harness, "same_parts(&reference, &corrected)",
+            "all-partition corrected-input comparison")
+    require(harness, "predicted.master == reference.master",
+            "test must prove prediction diverges before correction")
+    require(harness, "#if defined(SMW_ROM_ROLLBACK_REPLAY_TEST)",
+            "opt-in harness compilation")
+
+    require(ios, "smw_ios_execute_rollback_frame",
+            "shared production rollback frame helper")
+    require(ios, "smw_ios_complete_raster_frame(true)",
+            "real SMW raster/IRQ pass during replay")
+    require(coop, "SmwCoopTestSelectTwoPlayers",
+            "test-only native co-op roster selection")
+    require(main_source, "smw_rom_rollback_replay_test_main",
+            "test executable entry point")
+    require(cmake, "src/rom_rollback_replay_test.c",
+            "harness linked with generated title")
+    require(cmake, "option(SMW_ROM_ROLLBACK_REPLAY_TEST",
+            "opt-in CMake test build switch")
+    require(cmake, "SMW_ROM_ROLLBACK_REPLAY_TEST=1",
+            "test build compile definition")
+    require(runner, "--define=-DSMW_ROM_ROLLBACK_REPLAY_TEST=1",
+            "runner builds the opt-in executable")
+    require(runner, "TemporaryDirectory",
+            "runtime saves isolated from user data")
+
+    print("ROM rollback replay contract: verified generated guest boot, "
+          "native co-op snapshot, production rollback callback and full digest comparison")
+
+if __name__ == "__main__":
+    main()

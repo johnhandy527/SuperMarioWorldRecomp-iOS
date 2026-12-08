@@ -176,11 +176,44 @@ input/digest test still exercises the co-op policy/machine layer, not the
 generated SMW guest frame code. A ROM-backed run is still required to prove
 that corrected inputs produce matching end-to-end generated-game digests.
 
+## ROM-backed generated-game replay test
+
+`tools/run_rom_rollback_replay_test.py` builds the normal generated SMW
+executable with `SMW_ROM_ROLLBACK_REPLAY_TEST=1` and runs it against a local,
+identity-matching ROM. The ROM is read from the caller's path, is not copied
+into the repository, and the test runs in a disposable working directory so
+it cannot touch the user's ordinary save files.
+
+The test boots the actual `kSmwGameInfo` through
+`snesrecomp_host_engine_boot`, installs the real SMW renderer/co-op hooks,
+selects the native two-player machine, and advances the generated
+`RunOneFrameOfGame` plus `SmwDrawPpuFrame` through the same iOS rollback
+frame executor registered with netplay. It captures a framework rollback
+snapshot before the delayed tick, runs the authoritative input for a
+reference digest, restores and runs the predicted neutral input (which must
+diverge), then restores again and replays the corrected input. CPU, WRAM,
+APU, PPU, DMA, cartridge, and master digests must all match the reference.
+
+Run locally after initializing submodules and installing the normal build
+dependencies:
+
+```sh
+python tools/run_rom_rollback_replay_test.py --rom /absolute/path/to/your/authorized/smw.sfc --build-dir /tmp/smw-rom-rollback-build --cache /tmp/smw-rom-rollback-cache
+```
+
+The portable CI job checks that the harness remains wired to the generated
+game and production callback, but cannot execute it because the ROM is
+copyrighted game data and is intentionally not stored in the repository.
+Until the local ROM-backed command is run successfully, this test is
+implemented but its runtime result remains unverified.
+
 ## Remaining verification boundary
 
-The changes are in draft PRs #11 and #12, stacked on the rollback-state
-audit branch. Portable CI is required to compile and run the policy/digest test
-and the source-contract test. The source-contract test does not execute a real
-generated SMW ROM, and no end-to-end generated-game digest comparison or
-two-peer rollback session is claimed. Physical-device build/sign/install and
-device validation are outside this project's current scope.
+The changes are in draft PRs #11, #12 and #13, stacked in that order on
+the rollback-state audit branch. Portable CI compiles/runs the policy/digest
+tests and checks the generated-game harness wiring. The ROM-backed executable
+is opt-in and must be built and run locally with an identity-matching ROM;
+until that command passes, no successful end-to-end generated-game digest
+comparison or two-peer rollback session is claimed. Physical-device
+build/sign/install and device validation are outside this project's current
+scope.

@@ -6,6 +6,7 @@ file(GLOB SMW_OVERRIDE_SOURCES CONFIGURE_DEPENDS overrides/*/*.c)
 set(SMW_TITLE_SOURCES
     src/main.c
     src/ios/smw_ios_game.c
+    src/rom_rollback_replay_test.c
     src/smw_replay.c
     src/smw_00.c
     src/gen_stubs.c
@@ -42,6 +43,10 @@ endif()
 set(SMW_TARGET SuperMarioWorldSNESRecomp)
 set(SMW_METADATA "${CMAKE_CURRENT_SOURCE_DIR}/title.json")
 set(SMW_DEFINITIONS SMW_DISABLE_LM=1 SMW_RASTER_TRACK_WRITES=1)
+option(SMW_ROM_ROLLBACK_REPLAY_TEST "Build the local ROM-backed rollback replay test harness" OFF)
+if(SMW_ROM_ROLLBACK_REPLAY_TEST)
+    list(APPEND SMW_DEFINITIONS SMW_ROM_ROLLBACK_REPLAY_TEST=1)
+endif()
 if(SNESRECOMP_SELECTED_EXECUTABLE STREQUAL "SuperMarioWorldCoopSNESRecomp")
     if(SNESRECOMP_ENABLE_LUA)
         message(FATAL_ERROR "Lua fire stream and the IPS co-op cartridge cannot be combined")
