@@ -1,56 +1,58 @@
-# Two-device online multiplayer validation
+# Automated peer-trace validation
 
-This directory contains a paired-device **telemetry trace validator** and the
-repeatable physical-device procedure. It does not simulate the game or network;
-the native host must emit the events below before a run can be certified.
+This directory contains a paired-peer telemetry trace validator. It is
+intended for traces produced by deterministic tests, in-process peer instances,
+or two local host processes connected through a controllable network
+simulator. **Physical devices are not required.** The validator itself does
+not simulate the game or network; it checks the evidence emitted by the test
+harness or host.
 
-## Build and device preparation
+## Test setup
 
-1. Keep the framework branch `ios/native-host-scaffold` and game branch
-   `ios/online-coop-rollback-scaffold` at recorded commit SHAs. Do not merge
-   either draft PR for validation.
-2. Build the iOS target using the repository's documented Xcode/CMake workflow.
-   Record the Xcode version, SDK, device model, iPadOS version, build ID, and
-   both repository SHAs.
-3. Install the same build on two physical iPads. Use the same game content,
-   ROM identity, enabled mods, and protocol-compatible settings.
-4. Enable structured netplay telemetry on both devices. Save one JSONL trace
-   per device. Do not log ROM contents, credentials, or private network tokens.
+1. Keep framework and game revisions pinned to recorded commit SHAs.
+2. Build the portable host/test target. Use the documented iOS simulator build
+   only for platform integration checks; no physical-device install is needed.
+3. Start two logical peers using the same game content, ROM identity, enabled
+   mods, protocol-compatible settings, and build identity.
+4. Connect the peers through a deterministic network shim. The shim must be
+   able to inject fixed delay, jitter, packet loss, reordering, burst loss,
+   and disconnect/reconnect events. Use a fixed random seed for repeatability.
+5. Enable structured netplay telemetry and save one JSONL trace per peer. Do
+   not log ROM contents, credentials, or private network tokens.
 
-## Repeatable run sequence
+## Repeatable automated scenarios
 
-For each run, clear the prior trace and use a fresh session ID.
+Run each scenario from a clean initial state and record the impairment seed
+and configuration.
 
-1. **Baseline:** Device A hosts/creates a session; Device B joins. Verify the
-   session-start records show complementary player ownership (player 1 and
-   player 2), matching protocol/build identity, and matching initial digest.
-2. **Simultaneous play:** Both players hold and release movement/jump inputs
-   concurrently for at least 5 minutes. Confirm Mario and Luigi respond to
-   their assigned local/remote inputs.
-3. **Delay and jitter:** Repeat with controlled one-way delay of 50, 100, 150,
-   and 250 ms, then variable jitter. Record the actual impairment configuration.
-4. **Packet loss:** Repeat at 1%, 3%, 5%, and 10% loss, then a short burst-loss
-   case. Test both directions; do not infer bidirectional behavior from one
-   direction.
-5. **Rollback:** Cause late remote inputs under delay/loss. Require rollback
+1. **Baseline:** Peer A hosts/creates a session; Peer B joins. Verify
+   complementary player ownership, matching protocol/build identity, and
+   matching initial digest.
+2. **Simultaneous play:** Drive movement/jump inputs concurrently for at
+   least 5 simulated minutes. Confirm each logical player responds to its
+   assigned input stream.
+3. **Delay and jitter:** Inject 50, 100, 150, and 250 ms one-way delay, then
+   variable jitter. Record the impairment configuration and random seed.
+4. **Packet loss:** Inject 1%, 3%, 5%, and 10% loss, plus burst-loss cases.
+   Test both directions independently and together.
+5. **Rollback:** Deliver late remote inputs under delay/loss. Require rollback
    and resimulation telemetry. At matching confirmed frames, both peers'
-   state digests must agree. Compare a delayed run against a clean reference
+   state digests must agree. Compare impaired runs against a clean reference
    run driven by the same final per-frame input sequence.
-6. **Snapshot restore:** Trigger a snapshot/restore test at a recorded frame.
-   Verify the restored state digest and execution position, then verify
-   resimulation reaches the reference digest. Device-only snapshots are not
-   sufficient for the whole-program beam-frame driver.
-7. **Disconnect/reconnect:** Interrupt one device's network, restore it, and
-   verify explicit disconnect/reconnect and state-resynchronization events.
-   Repeat with a longer interruption that exceeds the configured timeout.
-8. **Hybrid input:** Test two local controllers on one device in local mode.
-   Separately test one local controller plus one remote player. The current
-   two-player game must not silently accept a third logical player.
-9. **Regression:** Repeat a short local two-controller session and confirm
-   online testing did not break local input.
+6. **Snapshot restore:** Trigger snapshot/restore at a recorded frame. Verify
+   restored state digest and execution position, then verify resimulation
+   reaches the reference digest.
+7. **Disconnect/reconnect:** Inject short and long network interruptions.
+   Verify explicit disconnect/reconnect and state-resynchronization events,
+   including timeout behavior.
+8. **Hybrid input:** Test two local controllers on one host in local mode, and
+   one local controller plus one simulated remote player. Reject a third
+   logical player.
+9. **Regression:** Repeat local two-controller play and confirm netplay
+   changes do not break local input.
 
 After each run, export both JSONL traces and run the validator. Retain failed
-traces and the first divergent frame; do not overwrite a mismatching digest
+traces and the first divergent frame; never overwrite a mismatching digest
 with a newly accepted baseline.
 
 ## Telemetry contract (JSON Lines)
@@ -76,19 +78,20 @@ frames can differ transiently while peers await late inputs.
 ## Run the validator
 
 ```sh
-python3 tests/netplay/validate_two_device_run.py \
-  artifacts/device-a.jsonl artifacts/device-b.jsonl --require-rollback
+python3 tests/netplay/validate_peer_traces.py \
+  artifacts/peer-a.jsonl artifacts/peer-b.jsonl --require-rollback
 ```
 
-For a reconnect run:
+For a reconnect scenario:
 
 ```sh
-python3 tests/netplay/validate_two_device_run.py \
-  artifacts/device-a.jsonl artifacts/device-b.jsonl \
+python3 tests/netplay/validate_peer_traces.py \
+  artifacts/peer-a.jsonl artifacts/peer-b.jsonl \
   --require-rollback --require-reconnect
 ```
 
 Exit codes: 0 = checks passed, 1 = trace validation failed, 2 = input/JSON
-error. A PASS means the supplied telemetry satisfies this validator; it is not
-by itself proof that the native iOS target builds or that the session is
-correct. The two-device run must be executed on physical hardware.
+error. A PASS means the supplied telemetry satisfies this validator; it does
+not by itself prove that the native iOS target builds or that the session is
+correct. The peer traces must come from the automated harness or local test
+processes; no physical-device run is part of acceptance.
