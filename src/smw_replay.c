@@ -1,6 +1,10 @@
 /* Title settings and observation regions for the shared diagnostic recorder. */
 #include "smw_replay.h"
 #include "snesrecomp_rom_identity.h"
+
+#ifndef SNESRECOMP_GAME_BUILD_ID
+#define SNESRECOMP_GAME_BUILD_ID SNESRECOMP_BUILD_VERSION
+#endif
 #include "smw_rtl.h"
 #include "smw_renderer.h"
 #include "mods/coop/coop_runtime.h"
