@@ -90,10 +90,12 @@ the following:
 3. The rollback digest covers every deterministic field that can affect future
    simulation. Host-only state (audio device cursors, wall-clock time, UIKit
    state, renderer state) must not enter the digest.
-4. A two-peer replay test with scripted inputs produces identical per-tick
-   digests after injected late inputs, including a rollback across a co-op
-   event: pickup arbitration, death/recovery, mount ownership, room transition,
-   and save-state boundaries.
+4. A deterministic two-peer replay test (no physical devices) with scripted
+   inputs produces identical per-tick digests after injected late inputs,
+   including rollback across pickup arbitration, death/recovery, mount
+   ownership, room transition, and save-state boundaries. Run both peers as
+   in-process instances or local host processes under a controllable network
+   simulator.
 5. Delay-sync mode remains unchanged and is still available as a diagnostic
    fallback. The iOS port must not silently enable rollback until these tests
    pass on the actual pinned submodule revision.
@@ -157,5 +159,8 @@ TestFlight or App Store distribution.
 
 This scaffold is documentation and signing configuration only. It is not an
 iOS application target, does not add an IPA, and does not claim online play or
-rollback has been tested. The next source-code milestone is the iOS host target
-and a rollback snapshot round-trip test for the existing native co-op sidecar.
+rollback has been tested. Correctness acceptance is based on deterministic
+automated peer simulation, replay/digest checks, snapshot round trips, and
+network-fault injection. No physical two-device validation is required. The
+next source-code milestone is the iOS host target and a rollback snapshot
+round-trip test for the existing native co-op sidecar.
