@@ -24,6 +24,23 @@
 extern const RtlGameInfo kSmwGameInfo;
 extern void SmwRendererInstallHooks(void);
 
+enum {
+  CHECKPOINT_TICK = 32,
+  REPLAY_FRAME_COUNT = 16,
+  LATE_INPUT_A = 2,
+  LATE_INPUT_B = 7,
+  LATE_INPUT_C = 11
+};
+
+static const uint16_t kPlayer1Inputs[REPLAY_FRAME_COUNT] = {
+  0x0088, 0x0008, 0x0080, 0x0000, 0x0003, 0x0001, 0x0088, 0x0008,
+  0x0080, 0x0003, 0x0000, 0x0088, 0x0001, 0x0008, 0x0080, 0x0003
+};
+static const uint16_t kPlayer2Inputs[REPLAY_FRAME_COUNT] = {
+  0x0003, 0x0001, 0x0000, 0x0088, 0x0008, 0x0080, 0x0003, 0x0000,
+  0x0001, 0x0088, 0x0008, 0x0080, 0x0003, 0x0001, 0x0000, 0x0088
+};
+
 static uint8_t *read_rom(const char *path, size_t *out_size) {
   FILE *file = fopen(path, "rb");
   long length;
@@ -74,14 +91,26 @@ static int run_tick(uint32_t tick, uint16_t p1, uint16_t p2) {
   return 1;
 }
 
+static int run_replay_window(int predict_missing_remote_inputs) {
+  for (uint32_t i = 0; i < REPLAY_FRAME_COUNT; ++i) {
+    uint16_t p1 = kPlayer1Inputs[i];
+    uint16_t p2 = kPlayer2Inputs[i];
+    if (predict_missing_remote_inputs &&
+        (i == LATE_INPUT_A || i == LATE_INPUT_B || i == LATE_INPUT_C))
+      p2 = 0; /* The remote seat was predicted neutral until its packet arrived. */
+    if (!run_tick(CHECKPOINT_TICK + i, p1, p2))
+      return 0;
+  }
+  return 1;
+}
+
 int smw_rom_rollback_replay_test_main(int argc, char **argv) {
   size_t rom_size = 0, snapshot_capacity, snapshot_size;
   uint8_t *rom = NULL, *snapshot = NULL;
   SnesRomFacts facts = {0};
   char explanation[512] = {0};
   Snes *machine;
-  SnesStateDigestParts reference, predicted, corrected;
-  const uint32_t delayed_tick = 32;
+  SnesStateDigestParts reference, predicted, corrected, repeated;
   int result = 1;
 
   if (argc != 2) {
@@ -98,9 +127,8 @@ int smw_rom_rollback_replay_test_main(int argc, char **argv) {
     goto done;
   }
 
-  /* Use the production title descriptor and the real generated guest.
-   * The test helper only selects the native two-player roster without
-   * requiring an interactive file-menu session. */
+  /* Boot the real generated guest and production title descriptor. The
+   * test-only selector bypasses only the interactive player-count menu. */
   SmwCoopEnable(true);
   machine = snesrecomp_host_engine_boot(&kSmwGameInfo, argv[1], rom,
                                         (uint32_t)rom_size);
@@ -118,10 +146,8 @@ int smw_rom_rollback_replay_test_main(int argc, char **argv) {
   RtlEnableExtendedFrameTiming();
   (void)PpuSetPixelsRequested(false);
 
-  /* Warm the real generated game from power-on with both controller seats
-   * connected. The checkpoint is a complete framework rollback snapshot,
-   * including the SMW co-op extra-state serializer. */
-  for (uint32_t tick = 0; tick < delayed_tick; ++tick)
+  /* Advance the actual generated game to a deterministic checkpoint. */
+  for (uint32_t tick = 0; tick < CHECKPOINT_TICK; ++tick)
     if (!run_tick(tick, 0, 0)) goto done;
 
   snapshot_capacity = RtlRollbackSnapshotBound();
@@ -137,45 +163,67 @@ int smw_rom_rollback_replay_test_main(int argc, char **argv) {
     goto done;
   }
 
-  /* Reference: frame 32 arrives on time with both real player input rows. */
-  if (!run_tick(delayed_tick, 0x0088u, 0x0003u)) goto done;
+  /* Oracle: run a 16-frame two-player input history with all remote inputs. */
+  if (!run_replay_window(0)) goto done;
   snes_state_digest_parts(&reference);
 
-  /* Prediction: the same tick is first simulated with neutral input. */
+  /* Simulate prediction: three delayed remote packets are initially neutral. */
   if (!RtlRollbackLoadFromMemory(snapshot, snapshot_size)) {
     fprintf(stderr, "could not restore checkpoint for prediction branch\n");
     goto done;
   }
-  if (!run_tick(delayed_tick, 0, 0)) goto done;
+  if (!run_replay_window(1)) goto done;
   snes_state_digest_parts(&predicted);
-  if (predicted.master == reference.master) {
-    fprintf(stderr, "late input did not change the generated game's final digest\n");
+  if (same_parts(&predicted, &reference)) {
+    fprintf(stderr, "late remote inputs did not alter any generated-game digest partition\n");
     print_parts("reference", &reference);
     print_parts("predicted", &predicted);
     goto done;
   }
 
-  /* Correction: restore the same checkpoint and replay the exact tick through
-   * the production iOS rollback callback with the authoritative pad rows. */
+  /* Correction: restore the exact checkpoint and replay every frame with the
+   * authoritative two-seat input history through the production iOS rollback
+   * frame callback, including the generated SMW raster/IRQ pass. */
   if (!RtlRollbackLoadFromMemory(snapshot, snapshot_size)) {
     fprintf(stderr, "could not restore checkpoint for corrected replay\n");
     goto done;
   }
-  if (!run_tick(delayed_tick, 0x0088u, 0x0003u)) goto done;
+  if (!run_replay_window(0)) goto done;
   snes_state_digest_parts(&corrected);
-  print_parts("reference", &reference);
-  print_parts("predicted", &predicted);
-  print_parts("corrected", &corrected);
   if (!same_parts(&reference, &corrected)) {
     uint32_t first = snes_state_digest_first_diff(&reference, &corrected);
     fprintf(stderr, "corrected replay diverged in %s partition\n",
             snes_state_digest_part_name(first));
+    print_parts("reference", &reference);
+    print_parts("corrected", &corrected);
     goto done;
   }
 
+  /* Repeat the restore/replay cycle to catch stale globals or one-shot state
+   * that can make the first correction pass while later rollbacks diverge. */
+  if (!RtlRollbackLoadFromMemory(snapshot, snapshot_size)) {
+    fprintf(stderr, "could not restore checkpoint for repeated replay\n");
+    goto done;
+  }
+  if (!run_replay_window(0)) goto done;
+  snes_state_digest_parts(&repeated);
+  if (!same_parts(&reference, &repeated)) {
+    uint32_t first = snes_state_digest_first_diff(&reference, &repeated);
+    fprintf(stderr, "repeated corrected replay diverged in %s partition\n",
+            snes_state_digest_part_name(first));
+    print_parts("reference", &reference);
+    print_parts("repeated", &repeated);
+    goto done;
+  }
+
+  print_parts("reference", &reference);
+  print_parts("predicted", &predicted);
+  print_parts("corrected", &corrected);
+  print_parts("repeated", &repeated);
   printf("ROM-backed generated-frame rollback replay: PASS "
-         "(tick=%u, snapshot=%zu bytes, all seven digest partitions match)\n",
-         delayed_tick, snapshot_size);
+         "(checkpoint=%u, replay_frames=%u, delayed_inputs=3, "
+         "snapshot=%zu bytes, all seven digest partitions match twice)\n",
+         CHECKPOINT_TICK, REPLAY_FRAME_COUNT, snapshot_size);
   result = 0;
 
 done:
