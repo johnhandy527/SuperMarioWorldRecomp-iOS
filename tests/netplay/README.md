@@ -75,6 +75,32 @@ Each line is one JSON object. Required events:
 The validator compares matching **confirmed** frame digests only. Predicted
 frames can differ transiently while peers await late inputs.
 
+
+## Prediction-tuning telemetry
+
+For runway-tuning runs, the harness must additionally emit timestamped
+network and scheduler observations. At minimum include:
+
+- `network_sample`: monotonic timestamp, RTT estimate, remote-input arrival
+  interval, expected tick interval, and impairment direction/seed. This lets
+  the analyzer calculate arrival jitter independently from RTT.
+- `prediction_sample`: simulation tick, confirmed-through tick, current
+  prediction depth, configured P, and whether the cap is exhausted.
+- `admission_stall`: tick, stall tag/reason, prediction depth, confirmed
+  frontier, RTT, jitter, and elapsed duration.
+- `rollback_episode`: epoch, initiator/follower role, mismatch tick, load
+  tick, replay target, outcome, and any refusal/abort reason.
+- `input_history`: tick, seat, sequence, predicted/authoritative status,
+  and correction/replay disposition. Do not log private input-device data.
+
+Report RTT and jitter distributions, prediction-depth p50/p95/max and time at
+cap, episode frequency and repeated coverage of the same tick, replay ticks,
+stall count/duration by reason, outstanding/lost corrections, and state-fork
+count/first partition. Corrections lost and state forks must both be zero.
+Use the same deterministic input script and impairment seed for fixed-P and
+adaptive-P comparisons. See [the prediction tuning specification](../../docs/PREDICTION_TUNING.md)
+for the full matrix and acceptance gates.
+
 ## Run the validator
 
 ```sh
