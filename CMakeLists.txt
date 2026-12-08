@@ -91,6 +91,28 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     # disable only this optional local-gateway discovery on iOS.
     include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/ios_recomp_net_compat.cmake")
     smw_patch_recomp_net_for_ios_sdk()
+    if(CMAKE_GENERATOR STREQUAL "Xcode")
+        # Xcode cannot encode config-dependent source COMPILE_DEFINITIONS.
+        # The shared diagnostics module attaches Debug-only generator
+        # expressions to runner translation units. Diagnostics are disabled
+        # for this iOS app build; retain all non-config-dependent definitions
+        # (for example the selected native APU implementation).
+        get_target_property(_smw_xcode_sources ${SMW_TARGET} SOURCES)
+        foreach(_smw_source IN LISTS _smw_xcode_sources)
+            if(_smw_source MATCHES "^\\$<")
+                continue()
+            endif()
+            get_source_file_property(_smw_source_definitions
+                "${_smw_source}" COMPILE_DEFINITIONS)
+            if(_smw_source_definitions AND
+               NOT _smw_source_definitions STREQUAL "NOTFOUND")
+                list(FILTER _smw_source_definitions EXCLUDE REGEX "CONFIG:Debug")
+                set_source_files_properties("${_smw_source}"
+                    PROPERTIES COMPILE_DEFINITIONS "${_smw_source_definitions}")
+            endif()
+        endforeach()
+    endif()
+
     # The framework requires every target that ships the preloaded mod catalog
     # to declare it explicitly. This applies to the native iOS game library too.
     snesrecomp_target_mod_catalog(${SMW_TARGET}
