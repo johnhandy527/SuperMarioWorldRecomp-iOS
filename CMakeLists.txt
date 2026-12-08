@@ -75,7 +75,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     # between Debug and Release. The shared diagnostics module adds the
     # debug-only server through such an entry; it is not part of the iOS host.
     get_target_property(_smw_ios_sources ${SMW_TARGET} SOURCES)
-    list(FILTER _smw_ios_sources EXCLUDE REGEX "debug_server\\.c$")
+    list(FILTER _smw_ios_sources EXCLUDE REGEX "debug_server\\.c")
     set_property(TARGET ${SMW_TARGET} PROPERTY SOURCES "${_smw_ios_sources}")
 
     # recomp-net's BSD route-table gateway probe uses net/route.h, which is
