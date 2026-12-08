@@ -50,6 +50,15 @@ jobs:
       - name: Verify deterministic frame and suspension contracts
         run: python3 -m unittest discover -s test/ios -p 'test_*.py' -v
 
+      - name: Verify native host frame progression under stalls and suspension
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror \
+            -Isnesrecomp/runner/src \
+            test/ios/ios_host_frame_clock_test.c \
+            snesrecomp/runner/src/ios/ios_host.c \
+            -o "$RUNNER_TEMP/ios-host-frame-clock-test"
+          "$RUNNER_TEMP/ios-host-frame-clock-test"
+
       - name: Configure native iOS target
         run: |
           cmake -S . -B build-ios-native -G Ninja \
