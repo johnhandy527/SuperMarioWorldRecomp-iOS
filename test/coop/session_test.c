@@ -327,11 +327,20 @@ static void native_states(size_t players) {
     }
     /* Digest coverage must track the same deterministic bytes as the
      * machine snapshot, including policy, guest images and native metadata. */
+    size_t digest_size=coop_machine_save_size(&a);
+    uint8_t *digest_before_bytes=malloc(digest_size),*digest_after_bytes=malloc(digest_size);
+    assert(digest_before_bytes && digest_after_bytes);
+    assert(coop_machine_save(&a,digest_before_bytes,digest_size));
     uint32_t digest=0,changed=0;
     assert(coop_machine_digest(&a,&digest));
     a.session.coins++;
+    assert(coop_machine_save(&a,digest_after_bytes,digest_size));
+    fprintf(stderr,"digest diagnostic: coins=%u changed-bytes=%d first=%u/%u\n",
+        a.session.coins,memcmp(digest_before_bytes,digest_after_bytes,digest_size)!=0,
+        digest_before_bytes[72],digest_after_bytes[72]);
     assert(coop_machine_digest(&a,&changed) && changed!=digest);
     a.session.coins--;
+    free(digest_before_bytes);free(digest_after_bytes);
     assert(coop_machine_digest(&a,&changed) && changed==digest);
     a.actors[0].guest.bytes[0]^=1;
     assert(coop_machine_digest(&a,&changed) && changed!=digest);
