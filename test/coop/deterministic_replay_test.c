@@ -84,11 +84,12 @@ static void run_frame(CoopMachine *m,const InputFrame *input,unsigned frame) {
             if(held&INPUT_JUMP)p->y-=1;
         }
         CoopActor *actor=coop_machine_actor(m,id);assert(actor);
-        actor->guest.bytes[0x94]=(uint8_t)p->x;
-        actor->guest.bytes[0x95]=(uint8_t)((uint32_t)p->x>>8);
-        actor->guest.bytes[0x96]=(uint8_t)p->y;
-        actor->guest.bytes[0x97]=(uint8_t)((uint32_t)p->y>>8);
-        actor->guest.bytes[0x100]=(uint8_t)(frame*13u+held+id);
+        /* Packed native guest-image bytes are not indexed by WRAM address. */
+        actor->guest.bytes[0]=(uint8_t)p->x;
+        actor->guest.bytes[1]=(uint8_t)((uint32_t)p->x>>8);
+        actor->guest.bytes[2]=(uint8_t)p->y;
+        actor->guest.bytes[3]=(uint8_t)((uint32_t)p->y>>8);
+        actor->guest.bytes[4]=(uint8_t)(frame*13u+held+id);
     }
 
     if(frame==3) {
