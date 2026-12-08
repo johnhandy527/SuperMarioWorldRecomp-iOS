@@ -147,10 +147,10 @@ routine or prove gameplay ability parity for each character.
 ## Generated-frame rollback callback wiring
 
 The iOS rollback callback now uses the framework's registered replay hook and
-the same host-engine frame entry as live iOS play. The path is:
+the same SMW frame-admission wrapper as live iOS play. The path is:
 
 `snes_netplay_rb` corrected pad rows -> `smw_ios_rollback_frame` ->
-`snesrecomp_host_engine_run_frame` -> `RtlRunFrame` ->
+`SmwRunHostFrame` -> `RtlRunFrame` ->
 `kSmwGameInfo.run_frame` (`RunOneFrameOfGame`) -> shared SMW simulation
 bracket, followed by the same Falcon PPU preparation and
 `SmwDrawPpuFrame` raster/IRQ/HDMA pass as live play.
@@ -159,6 +159,15 @@ Replay runs with PPU pixel requests disabled and skips replay-recorder
 "rendered" notifications and the live-only stream tick. This avoids presenting
 intermediate rollback frames while preserving the guest-visible raster work.
 The live and replay paths share `smw_ios_complete_raster_frame`.
+
+
+
+`SmwRunHostFrame` derives success from the title's `SmwFrameBegin` admission
+flag. The pinned framework implementation returns `false` both for a rejected
+frame and after normal completion, despite the host-engine wrapper's success
+comment. The iOS title therefore does not use that wrapper for frame status;
+this keeps the desktop engine untouched and prevents every completed iOS tick
+from being mistaken for a stall.
 
 `tools/test_ios_rollback_replay_contract.py` pins this production source
 call-chain in CI, including the framework rollback callback dispatch. It is a
