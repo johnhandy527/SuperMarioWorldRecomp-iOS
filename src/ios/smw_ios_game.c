@@ -69,12 +69,8 @@ static void smw_ios_rollback_frame(uint32_t input_word, uint32_t tick) {
    * execution. The rollback engine has already suppressed presentation and
    * audio; tick is the driver's authoritative frame identity. */
   bool was_drawing = PpuSetPixelsRequested(false);
-  smw_game_runtime_begin_sim_frame(tick);
   (void)snesrecomp_host_engine_run_frame(input_word);
-  if (g_rtl_game_info && g_rtl_game_info->draw_ppu_frame)
-    g_rtl_game_info->draw_ppu_frame();
-  smw_game_runtime_end_sim_frame(NULL, tick);
-  smw_game_runtime_after_frame();
+  smw_ios_complete_raster_frame(tick);
   PpuSetPixelsRequested(was_drawing);
 }
 #endif
