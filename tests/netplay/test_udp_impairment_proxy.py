@@ -134,6 +134,40 @@ class UdpImpairmentProxyTests(unittest.TestCase):
         delivery_order = [int(item[3]) for item in first if item[1] % 2 == 1]
         self.assertNotEqual(delivery_order, list(range(20)))
 
+    def test_latency_and_loss_profile_matrix(self):
+        from unittest.mock import patch
+
+        sides = (Side(("127.0.0.1", 1), ("127.0.0.1", 2)),
+                 Side(("127.0.0.1", 3), ("127.0.0.1", 4)))
+        for delay_ms in (50, 100, 150, 250):
+            proxy = UdpImpairmentProxy(*sides, delay_ms=delay_ms, seed=41)
+            with patch("udp_impairment_proxy.time.monotonic", return_value=10.0):
+                proxy._schedule(0, b"latency")
+            self.assertAlmostEqual(proxy.pending[0][0] - 10.0,
+                                   delay_ms / 1000.0, places=6)
+
+        for loss_rate in (0.01, 0.03, 0.05, 0.10):
+            first = UdpImpairmentProxy(*sides, loss=loss_rate, seed=2026)
+            second = UdpImpairmentProxy(*sides, loss=loss_rate, seed=2026)
+            count = 10000
+            dropped_a = sum(first._drop(0) for _ in range(count))
+            dropped_b = sum(second._drop(0) for _ in range(count))
+            self.assertEqual(dropped_a, dropped_b)
+            expected = count * loss_rate
+            tolerance = 5 * (count * loss_rate * (1 - loss_rate)) ** 0.5
+            self.assertLess(abs(dropped_a - expected), tolerance)
+
+    def test_burst_length_matrix(self):
+        sides = (Side(("127.0.0.1", 1), ("127.0.0.1", 2)),
+                 Side(("127.0.0.1", 3), ("127.0.0.1", 4)))
+        for burst_length in (3, 5, 10, 30):
+            proxy = UdpImpairmentProxy(*sides, burst_loss=burst_length,
+                                       burst_probability=1.0, seed=burst_length)
+            self.assertTrue(all(proxy._drop(1) for _ in range(burst_length)))
+            proxy.burst_probability = 0.0
+            self.assertFalse(proxy._drop(1))
+            self.assertEqual(proxy.stats["dropped_burst"][1], burst_length)
+
 
 if __name__ == "__main__":
     unittest.main()
