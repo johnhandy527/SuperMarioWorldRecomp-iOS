@@ -127,16 +127,25 @@ static void SmwOnStateLoaded(uint32 version) {
   s_smw_foreign_chunk_loaded = 0;
 }
 
+static bool s_smw_rollback_replay;
+void SmwSetRollbackReplay(bool replay) {
+  s_smw_rollback_replay = replay;
+}
 static bool SmwFrameBegin(uint32_t *inputs) {
-  if(!SnesReplaySessionBegin(inputs)) return false;
+  /* Rollback reuses the guest frame entry, but its historical inputs must not
+   * be appended to (or consumed from) the optional diagnostic replay stream. */
+  if(!s_smw_rollback_replay && !SnesReplaySessionBegin(inputs)) return false;
   if(SmwCoopHostFrame(*inputs)) return true;
-  /* A held frame is still a recorder observation, as in the original host. */
-  SnesReplaySessionEnd();
+  /* A held live frame is still a recorder observation, as in the original host. */
+  if(!s_smw_rollback_replay) SnesReplaySessionEnd();
   return false;
+}
+static void SmwFrameEnd(void) {
+  if(!s_smw_rollback_replay) SnesReplaySessionEnd();
 }
 const RtlGameInfo kSmwGameInfo = {
   .frame_begin = SmwFrameBegin,
-  .frame_end = SnesReplaySessionEnd,
+  .frame_end = SmwFrameEnd,
 #ifdef SMW_COOP_BUILD
   .title = "smw_coop",
 #else
