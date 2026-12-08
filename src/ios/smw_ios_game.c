@@ -53,13 +53,15 @@ static SmwIOSGameContext g_smw_ios_context;
 #if defined(SNESRECOMP_NET_ROLLBACK)
 static void smw_ios_rollback_frame(uint32_t input_word, uint32_t tick) {
   (void)tick;
-  /* Match the desktop rollback callback: execute the complete deterministic
-   * guest tick, including raster IRQ/HDMA work, while the rollback engine has
-   * already suppressed audio and the live SNES renderer. */
+  /* The framework has already loaded the rollback snapshot and published
+   * this tick's corrected pad row. Run the exact host frame entry used by the
+   * live iOS path (RtlRunFrame -> kSmwGameInfo.run_frame ->
+   * RunOneFrameOfGame), then its matching raster/IRQ half. */
   bool was_drawing = PpuSetPixelsRequested(false);
-  (void)snesrecomp_host_engine_run_frame(input_word);
-  if (g_rtl_game_info && g_rtl_game_info->draw_ppu_frame)
-    g_rtl_game_info->draw_ppu_frame();
+  if (snesrecomp_host_engine_run_frame(input_word))
+    smw_ios_complete_raster_frame(true);
+  else
+    fprintf(stderr, "[SMW iOS] rollback replay frame was not admitted\\n");
   PpuSetPixelsRequested(was_drawing);
 }
 #endif
@@ -121,12 +123,17 @@ static int smw_ios_start(void *opaque) {
   return 0;
 }
 
-static void smw_ios_complete_raster_frame(void) {
-  /* draw_ppu_frame is the guest raster pass: SMW's H/V IRQ and HDMA work must
-   * run once per simulated frame even before the native surface is presented. */
+static void smw_ios_complete_raster_frame(bool replay) {
+  /* This is the second half of the generated game's frame driver. It must run
+   * for both live and replayed ticks: Falcon's PPU preparation, SMW's H/V IRQ
+   * and HDMA raster pass all affect deterministic guest state. The rollback
+   * host suppresses pixels/audio; replay also skips recorder and stream
+   * presentation notifications, which belong only to the displayed frame. */
   smw_falcon_presentation_prepare_ppu(g_ppu);
   if (g_rtl_game_info && g_rtl_game_info->draw_ppu_frame)
     g_rtl_game_info->draw_ppu_frame();
+  if (replay)
+    return;
   SnesReplaySessionRendered();
 #if SNESRECOMP_ENABLE_LUA
   smw_fire_stream_tick();
@@ -154,7 +161,7 @@ static int smw_ios_run_frame(void *opaque, uint32_t player1, uint32_t player2) {
     if (!snesrecomp_host_engine_run_frame(network_word))
       return SNES_IOS_FRAME_ERROR; /* an admitted network tick may not be dropped */
 
-    smw_ios_complete_raster_frame();
+    smw_ios_complete_raster_frame(false);
     snes_netplay_finish_frame();
     return SNES_IOS_FRAME_ADVANCED;
   }
