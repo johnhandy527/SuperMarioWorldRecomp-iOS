@@ -189,4 +189,5 @@ int main(int argc,char **argv) {
   };
   return snesrecomp_desktop_main(&game,argc,argv);
 }
-\n#endif /* SMW_ROM_ROLLBACK_REPLAY_TEST */
+
+#endif /* SMW_ROM_ROLLBACK_REPLAY_TEST */
