@@ -96,6 +96,12 @@ SMWPCMCaptureSink *SMWPCMCaptureSinkOpen(const char *path,
   sink->capacity_frames = capacity_frames;
   sink->channels = channels;
   sink->sample_rate = sample_rate;
+  atomic_init(&sink->write_frame, 0);
+  atomic_init(&sink->read_frame, 0);
+  atomic_init(&sink->frames_written, 0);
+  atomic_init(&sink->frames_dropped, 0);
+  atomic_init(&sink->io_errors, 0);
+  atomic_init(&sink->stopping, 0);
   sink->ring = (int16_t *)malloc(capacity_frames * channels * sizeof(int16_t));
   sink->file = fopen(path, "wb+");
   if (!sink->ring || !sink->file ||
