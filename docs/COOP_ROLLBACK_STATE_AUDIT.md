@@ -119,6 +119,31 @@ and rejection after an earlier successful preflight. It compares the live
 machine before and after rejected preflights and checks that a rejected
 preflight clears prior staged state.
 
+## Deterministic replay and co-op scenarios
+
+A second portable test executable, `test/coop/deterministic_replay_test.c`, is
+now part of `tools/test_native_coop.py`. It drives the real `CoopSession` and
+`CoopMachine` serialization/policy code through a deterministic two-player
+frame script:
+
+- Run an on-time authoritative input history to produce the reference digest.
+- Run a predicted history with player 1's frame-10 input missing/neutral.
+- Restore the frame-6 machine snapshot and replay with the corrected frame-10
+  input; require the final canonical machine digest to equal the reference.
+- Require the incorrect prediction to produce a different digest, so the test
+  cannot pass without observing a real state divergence and correction.
+- Exercise distinct character identities/input seats, simultaneous pickup
+  arbitration, enemy contact/stomp arbitration, one-shot switch arbitration,
+  checkpoint upgrades, reserve/power damage, mount detachment on death, death
+  bubble/recovery, secret level clear, and restart into a subsequent room.
+- Assert the resulting coins, score, checkpoint, life state and mount ownership.
+
+This is a deterministic replay of the **portable co-op session/machine policy
+layer**, not a replay of the complete generated SMW ROM frame driver or the
+network transport. The harness uses a small deterministic frame adapter to
+feed the real policy APIs; it does not claim to execute every native guest
+routine or prove gameplay ability parity for each character.
+
 ## Remaining verification boundary
 
 The source changes and tests are committed on an isolated audit branch. They
