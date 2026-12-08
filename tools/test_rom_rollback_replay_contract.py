@@ -4,15 +4,18 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
+
 def read(path):
     p = ROOT / path
     if not p.is_file():
         raise SystemExit(f"missing ROM replay test source: {path}")
     return p.read_text(encoding="utf-8")
 
+
 def require(text, token, where):
     if token not in text:
         raise SystemExit(f"{where}: missing {token!r}")
+
 
 def main():
     harness = read("src/rom_rollback_replay_test.c")
@@ -34,12 +37,24 @@ def main():
             "framework transactional rollback restore")
     require(harness, "smw_ios_rom_replay_test_frame",
             "production iOS rollback callback execution")
-    require(harness, "snes_state_digest_parts",
-            "full generated-game digest capture")
+    require(harness, "REPLAY_FRAME_COUNT = 16",
+            "multi-frame generated-game replay window")
+    require(harness, "LATE_INPUT_A",
+            "first delayed remote input prediction")
+    require(harness, "LATE_INPUT_B",
+            "second delayed remote input prediction")
+    require(harness, "LATE_INPUT_C",
+            "third delayed remote input prediction")
+    require(harness, "run_replay_window(1)",
+            "predicted remote-input replay")
+    require(harness, "same_parts(&predicted, &reference)",
+            "prediction must diverge across digest partitions")
     require(harness, "same_parts(&reference, &corrected)",
             "all-partition corrected-input comparison")
-    require(harness, "predicted.master == reference.master",
-            "test must prove prediction diverges before correction")
+    require(harness, "same_parts(&reference, &repeated)",
+            "repeat rollback/replay must remain deterministic")
+    require(harness, "snes_state_digest_parts",
+            "full generated-game digest capture")
     require(harness, "#if defined(SMW_ROM_ROLLBACK_REPLAY_TEST)",
             "opt-in harness compilation")
 
@@ -62,8 +77,11 @@ def main():
     require(runner, "TemporaryDirectory",
             "runtime saves isolated from user data")
 
-    print("ROM rollback replay contract: verified generated guest boot, "
-          "native co-op snapshot, production rollback callback and full digest comparison")
+    print("ROM rollback replay contract: verified real ROM boot, two-player "
+          "generated guest, multi-frame delayed-input prediction, snapshot "
+          "restore, production replay callback, repeated replay and all "
+          "seven state-digest partitions")
+
 
 if __name__ == "__main__":
     main()
