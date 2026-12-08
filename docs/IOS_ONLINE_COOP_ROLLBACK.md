@@ -141,6 +141,10 @@ Personal Team profiles expire after seven days. Rebuild/reinstall from Xcode
 after expiry. Free Personal Team signing is for device development, not
 TestFlight or App Store distribution.
 
+## Prediction tuning
+
+Prediction runway must be tuned from measured RTT and input-arrival jitter, not from a fixed guess or RTT alone. Follow [`docs/PREDICTION_TUNING.md`](PREDICTION_TUNING.md) for the bounded adaptive policy, deterministic input-history invariants, measurement matrix, and acceptance gates. Keep prediction inside the existing framework rollback driver; do not add prediction or replay logic to the iOS UI/input layer. Adaptive P is not considered implemented until the pinned framework exposes the required jitter measurements and safe live update path, and the automated two-peer tests prove zero lost corrections and zero state forks.
+
 ## Implementation order
 
 1. Add the iOS host target and compile-only build with the existing game sources.
