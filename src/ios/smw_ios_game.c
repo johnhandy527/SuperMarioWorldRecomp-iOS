@@ -2,6 +2,7 @@
 
 #include <limits.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "common_cpu_infra.h"
@@ -64,6 +65,7 @@ static void smw_ios_rollback_frame(uint32_t input_word, uint32_t tick) {
     smw_ios_complete_raster_frame(true);
   else
     fprintf(stderr, "[SMW iOS] rollback replay frame was not admitted\n");
+    abort();
   PpuSetPixelsRequested(was_drawing);
 }
 #endif
@@ -174,7 +176,7 @@ static int smw_ios_run_frame(void *opaque, uint32_t player1, uint32_t player2) {
       (3u << 30);
   if (!snesrecomp_host_engine_run_frame(word))
     return SNES_IOS_FRAME_STALLED;
-  smw_ios_complete_raster_frame();
+  smw_ios_complete_raster_frame(false);
   return SNES_IOS_FRAME_ADVANCED;
 }
 
