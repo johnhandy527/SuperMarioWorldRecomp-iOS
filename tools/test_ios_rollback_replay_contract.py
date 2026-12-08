@@ -32,6 +32,8 @@ def main():
             "iOS rollback callback raster completion")
     require(ios, "PpuSetPixelsRequested(false)",
             "iOS rollback presentation suppression")
+    require(ios, "SmwSetRollbackReplay(true)",
+            "iOS rollback recorder suppression")
     require(ios, "smw_falcon_presentation_prepare_ppu(g_ppu)",
             "shared iOS raster preparation")
     require(ios, "g_rtl_game_info->draw_ppu_frame()",
@@ -44,6 +46,12 @@ def main():
             "SMW RtlGameInfo guest frame binding")
     require(title, ".draw_ppu_frame = &SmwDrawPpuFrame",
             "SMW RtlGameInfo raster binding")
+    require(title, ".frame_end = SmwFrameEnd",
+            "SMW replay-aware frame-end binding")
+    require(title, "if(!s_smw_rollback_replay && !SnesReplaySessionBegin(inputs))",
+            "SMW replay-safe frame begin")
+    require(title, "if(!s_smw_rollback_replay) SnesReplaySessionEnd();",
+            "SMW replay-safe frame end")
     require(frame, "SmwCoopSimulationBegin();",
             "generated SMW frame simulation begin")
     require(frame, "SmwCoopSimulationEnd();",
