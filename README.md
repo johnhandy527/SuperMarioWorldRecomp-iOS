@@ -31,11 +31,13 @@ The timer starts on the first active level frame and stops when a goal tape or
 keyhole exit begins. It is measured from deterministic simulation frames, not
 wall-clock time, and shows the current run beside the local best. Best times are
 stored per translevel and player count in the active save namespace. A
-personal-best run also stores its frame-by-frame controller inputs and player
-positions. **Play Best Replay** arms that recording for the next entry into the
-same level and roster; playback feeds the recorded inputs back through the game
-simulation. The HUD reports the positional difference from the saved ghost.
-Replay files include a checksum and are replaced atomically with a new best.
+personal-best run also stores its frame-by-frame controller inputs and both
+players' positions. From the overworld, **Play Best Replay (Next Run)** arms the
+recording for the next entry into that same level and roster; playback feeds
+the recorded inputs back through the game simulation. During a live run, the
+HUD reports the positional difference from the saved ghost. Replay files
+include a checksum and are replaced atomically with a new best. A replay is
+available only for runs recorded after this feature is installed.
 Time Trial and its local replay recorder are disabled automatically when an
 online netplay session starts so speculative rollback frames cannot create a
 false personal best.
