@@ -29,6 +29,8 @@ class TimeTrialIntegrationContract(unittest.TestCase):
         self.assertIn("updateTimeTrialLabel", host)
         self.assertIn("smw_ios_game_set_time_trial_enabled", game)
         self.assertIn("smw_ios_game_time_trial_status", game)
+        self.assertIn("RtlSetSaveBaseRoot", host)
+        self.assertIn("NSDocumentDirectory", host)
 
     def test_time_trial_is_compiled_into_game(self):
         cmake = (ROOT / "CMakeLists.txt").read_text()
