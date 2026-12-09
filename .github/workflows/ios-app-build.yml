@@ -86,8 +86,8 @@ jobs:
           # Package that exact built product rather than assuming it was copied
           # into Products/Applications by Xcode's archive installer.
           if [ -z "$APP" ]; then
-            APP="$(find "$RUNNER_TEMP/SMWRecompIOS-DerivedData" \\
-              -path '*/ArchiveIntermediates/SMWRecompIOS/IntermediateBuildFilesPath/UninstalledProducts/iphoneos/*.app' \\
+            APP="$(find "$RUNNER_TEMP/SMWRecompIOS-DerivedData" \
+              -path '*/ArchiveIntermediates/SMWRecompIOS/IntermediateBuildFilesPath/UninstalledProducts/iphoneos/*.app' \
               -prune -print -quit)"
           fi
           test -n "$APP"
