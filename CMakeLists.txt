@@ -181,8 +181,20 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
 else()
     # Preserve the established desktop executable, SDL host, launcher,
     # content staging, and build-identity behavior without modification.
+    set(SMW_DESKTOP_TITLE_SOURCES ${SMW_TITLE_SOURCES})
+    if(SNESRECOMP_SETUP_HOST)
+        # No ROM-derived funcs.h/variables.h are available in CI setup-host
+        # builds. Keep the real desktop entry/host and shared engine, but use
+        # explicit title stubs instead of compiling guest-dependent units.
+        list(REMOVE_ITEM SMW_DESKTOP_TITLE_SOURCES
+            src/smw_00.c src/smw_rtl.c
+            src/mods/falcon/smw_falcon_combat_apply.c
+            src/mods/falcon/smw_falcon_presentation_runtime.c
+            src/mods/smw_falcon_plugin.c)
+        list(APPEND SMW_DESKTOP_TITLE_SOURCES src/smw_setup_host_stubs.c)
+    endif()
     snesrecomp_add_game(${SMW_TARGET} TIER2 METADATA "${SMW_METADATA}"
-        SOURCES ${SMW_TITLE_SOURCES} ${SMW_OVERRIDE_SOURCES}
+        SOURCES ${SMW_DESKTOP_TITLE_SOURCES} ${SMW_OVERRIDE_SOURCES}
         DEFINITIONS ${SMW_DEFINITIONS}
         IDENTITY_SOURCES src/main.c src/smw_replay.c)
 endif()
