@@ -38,7 +38,14 @@ int main(void) {
   SmwTimeTrialEndFrame();
   assert(SmwTimeTrialBestFrames() == 61);
 
-  /* Bests survive a mode toggle and are stored separately by roster size. */
+  /* Reload the saved file from a fresh save namespace to exercise disk persistence. */
+  const char *reload_root = "/tmp/smw-time-trial-reload";
+  (void)mkdir(reload_root, 0755);
+  char reload_path[256];
+  (void)snprintf(reload_path, sizeof(reload_path), "%s/time-trial-best-v1.dat", reload_root);
+  (void)unlink(reload_path);
+  assert(rename(best_path, reload_path) == 0);
+  test_save_root = reload_root;
   SmwTimeTrialSetEnabled(false);
   SmwTimeTrialSetEnabled(true);
   frame(200, 0x14, 0, 0, 0x29, 1);
