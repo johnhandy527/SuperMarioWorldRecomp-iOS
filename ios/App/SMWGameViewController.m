@@ -4,9 +4,9 @@
 #import <GameController/GameController.h>
 #import <QuartzCore/CAMetalLayer.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
-#import "ios/ios_host.h"
-#import "src/ios/smw_ios_game.h"
-#import "ios/Renderer/SMWMetalRenderer.h"
+#import "ios_host.h"
+#import "smw_ios_game.h"
+#import "SMWMetalRenderer.h"
 #include "common_rtl.h"
 #include <stdint.h>
 #include <stdlib.h>
