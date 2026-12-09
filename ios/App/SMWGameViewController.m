@@ -146,7 +146,7 @@ static int16_t g_smwAudioScratch[8192 * 2];
   [self.view.layer addSublayer:self.metalLayer];
   smw_ios_metal_renderer_set_layer((__bridge void *)self.metalLayer);
 
-  self.statusLabel = [[UILabel alloc] initWithFrame:CGRectZero];
+  self.statusLabel = [[UILabel alloc] initWithFrame:CGRectMake(0, 0, 0, 0)];
   self.statusLabel.text = @"Select your legally obtained Super Mario World ROM";
   self.statusLabel.textColor = UIColor.whiteColor;
   self.statusLabel.textAlignment = NSTextAlignmentCenter;
