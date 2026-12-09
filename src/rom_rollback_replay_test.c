@@ -27,8 +27,8 @@ extern void SmwRendererInstallHooks(void);
 enum {
   CHECKPOINT_TICK = 32,
   REPLAY_FRAME_COUNT = 16,
-  LATE_INPUT_A = 2,
-  LATE_INPUT_B = 7,
+  LATE_INPUT_A = 3,
+  LATE_INPUT_B = 6,
   LATE_INPUT_C = 11
 };
 
@@ -124,6 +124,13 @@ int smw_rom_rollback_replay_test_main(int argc, char **argv) {
           &facts, explanation, sizeof(explanation)) != kSnesRom_Ok) {
     fprintf(stderr, "ROM identity rejected: %s\n",
             explanation[0] ? explanation : "unsupported image");
+    goto done;
+  }
+  /* Every delayed packet must replace a non-neutral prediction; otherwise
+   * the harness would claim multiple corrections while exercising fewer. */
+  if (!kPlayer2Inputs[LATE_INPUT_A] || !kPlayer2Inputs[LATE_INPUT_B] ||
+      !kPlayer2Inputs[LATE_INPUT_C]) {
+    fprintf(stderr, "late remote-input test frames must all be non-neutral\n");
     goto done;
   }
 
