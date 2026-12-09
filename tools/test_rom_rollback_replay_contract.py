@@ -65,6 +65,13 @@ def main():
             "repeat rollback/replay must remain deterministic")
     require(harness, "snes_state_digest_parts",
             "full generated-game digest capture")
+    for partition in ("cpu", "wram", "apu", "ppu", "dma", "cart", "master"):
+        require(harness, f"a->{partition} == b->{partition}",
+                f"{partition.upper()} state-digest partition comparison")
+    require(harness, "snes_state_digest_first_diff",
+            "first divergent state-digest partition reporting")
+    require(harness, "snes_state_digest_part_name",
+            "named state-digest divergence reporting")
     require(harness, "#if defined(SMW_ROM_ROLLBACK_REPLAY_TEST)",
             "opt-in harness compilation")
 
