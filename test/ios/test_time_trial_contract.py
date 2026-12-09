@@ -51,6 +51,17 @@ class TimeTrialIntegrationContract(unittest.TestCase):
         self.assertIn("PLAY BEST REPLAY", host)
         self.assertIn("GHOST ΔX", host)
 
+    def test_saved_ghost_positions_render_as_translucent_characters(self):
+        renderer = (ROOT / "ios/Renderer/SMWMetalRenderer.m").read_text()
+        renderer_header = (ROOT / "ios/Renderer/SMWMetalRenderer.h").read_text()
+        ios = (ROOT / "src/ios/smw_ios_game.c").read_text()
+        self.assertIn("s_ghost_mask[32]", renderer)
+        self.assertIn("SMWCompositeGhosts(pixels, width, height, pitch)", renderer)
+        self.assertIn("const unsigned alpha = 112", renderer)
+        self.assertIn("smw_ios_metal_renderer_set_ghosts", renderer_header)
+        self.assertIn("SmwTimeTrialGhostPosition(SmwTimeTrialElapsedFrames()", ios)
+        self.assertIn("smw_ios_metal_renderer_set_ghosts(gx1 - camera_x - 8", ios)
+
 
 if __name__ == "__main__":
     unittest.main()
