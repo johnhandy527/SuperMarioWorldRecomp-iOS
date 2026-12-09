@@ -10,6 +10,7 @@
 #include "desktop/host_engine.h"
 #include "mods/coop/coop_runtime.h"
 #include "mods/coop/coop_storage.h"
+#include "mods/time_trial/time_trial.h"
 #include "runner_input.h"
 #include "rom_identity.h"
 #include "snesrecomp_rom_identity.h"
@@ -98,6 +99,7 @@ static int smw_ios_start(void *opaque) {
   /* This is the dedicated two-player iOS build: activate the same native SMW
    * co-op runtime that the desktop plugin activates before machine startup. */
   SmwCoopEnable(true);
+  SmwTimeTrialResetRun();
   /* The current engine has no SnesFree/host teardown entry point. Do not
    * attempt a second SnesInit in this process, even if the first boot fails. */
   ctx->boot_attempted = 1;
@@ -148,6 +150,19 @@ void smw_ios_game_set_touch_input(unsigned player, uint16_t buttons) {
 
 void smw_ios_game_set_controller_input(unsigned player, uint16_t buttons) {
   if (player < 2) g_smw_ios_controller_input[player] = buttons & 0x0fffu;
+}
+
+void smw_ios_game_set_time_trial_enabled(int enabled) {
+  SmwTimeTrialSetEnabled(enabled != 0);
+}
+
+int smw_ios_game_time_trial_status(uint32_t *elapsed_frames,
+    uint32_t *best_frames, int *running, int *finished) {
+  if (elapsed_frames) *elapsed_frames = SmwTimeTrialElapsedFrames();
+  if (best_frames) *best_frames = SmwTimeTrialBestFrames();
+  if (running) *running = SmwTimeTrialRunning() ? 1 : 0;
+  if (finished) *finished = SmwTimeTrialFinished() ? 1 : 0;
+  return SmwTimeTrialEnabled() ? 1 : 0;
 }
 
 static int smw_ios_run_frame(void *opaque, uint32_t player1, uint32_t player2) {
