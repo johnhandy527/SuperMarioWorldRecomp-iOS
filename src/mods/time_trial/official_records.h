@@ -37,6 +37,7 @@ typedef struct SmwOfficialRecordPackageHeader {
 typedef bool (*SmwOfficialRecordVerifyFn)(
     const uint8_t key_id[SMW_OFFICIAL_RECORD_KEY_ID_BYTES],
     const SmwOfficialRecordPackageHeader *header,
+    const uint8_t signature[SMW_OFFICIAL_RECORD_SIGNATURE_BYTES],
     const SmwOfficialRecordSample *samples,
     size_t sample_count,
     void *context);
