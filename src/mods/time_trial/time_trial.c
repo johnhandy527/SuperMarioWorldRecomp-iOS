@@ -31,17 +31,20 @@ typedef struct SmwTimeTrialRun {
 } SmwTimeTrialRun;
 
 static bool s_enabled;
-static bool s_loaded;
+static char s_loaded_root[512];
 static uint32_t s_best[SMW_TIME_TRIAL_LEVELS][SMW_TIME_TRIAL_PLAYER_TYPES];
 static SmwTimeTrialRun s_run;
 
 static void load_best_times(void) {
-  if (s_loaded) return;
-  s_loaded = true;
-  memset(s_best, 0, sizeof(s_best));
-
   const char *root = RtlSaveRoot();
   if (!root || !*root) return;
+  if (strncmp(s_loaded_root, root, sizeof(s_loaded_root)) == 0) return;
+  memset(s_best, 0, sizeof(s_best));
+  if (snprintf(s_loaded_root, sizeof(s_loaded_root), "%s", root) >=
+      (int)sizeof(s_loaded_root)) {
+    s_loaded_root[0] = '\0';
+    return;
+  }
   char path[1024];
   if (snprintf(path, sizeof(path), "%s/%s", root, SMW_TIME_TRIAL_FILE) >=
       (int)sizeof(path)) return;
@@ -87,6 +90,7 @@ static void clear_run(void) {
 }
 
 static void start_run(uint32_t frame, uint8_t level, unsigned players) {
+  load_best_times();
   clear_run();
   s_run.started = true;
   s_run.level = level;
