@@ -31,6 +31,11 @@ void smw_ios_game_set_controller_input(unsigned player, uint16_t buttons);
 void smw_ios_game_set_time_trial_enabled(int enabled);
 int smw_ios_game_time_trial_status(uint32_t *elapsed_frames,
     uint32_t *best_frames, int *running, int *finished);
+int smw_ios_game_time_trial_replay_available(void);
+int smw_ios_game_time_trial_replay_start(void);
+int smw_ios_game_time_trial_replay_playing(void);
+int smw_ios_game_time_trial_ghost_delta(int32_t *dx1, int32_t *dy1,
+    int32_t *dx2, int32_t *dy2);
 /* Framework SDL/native app entry: returns NULL until ROM configuration. */
 const SnesIOSHostGame *snesrecomp_ios_game(void);
 
