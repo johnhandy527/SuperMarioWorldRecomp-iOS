@@ -1,4 +1,4 @@
-/* No-ROM iOS setup-host validation stubs.
+/* No-ROM setup-host validation stubs for desktop and native iOS SDK builds.
  *
  * The setup-host executable cannot run generated SMW code: it has no
  * ROM-derived funcs.h/variables.h or dispatch table. Keep the platform host
