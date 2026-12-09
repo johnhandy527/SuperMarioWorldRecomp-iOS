@@ -45,6 +45,16 @@ def main():
             "second delayed remote input prediction")
     require(harness, "LATE_INPUT_C",
             "third delayed remote input prediction")
+    require(harness, "LATE_INPUT_A = 3",
+            "first delayed frame has a non-neutral authoritative input")
+    require(harness, "LATE_INPUT_B = 6",
+            "second delayed frame has a non-neutral authoritative input")
+    require(harness, "!kPlayer2Inputs[LATE_INPUT_A]",
+            "runtime guard rejects neutral first correction")
+    require(harness, "!kPlayer2Inputs[LATE_INPUT_B]",
+            "runtime guard rejects neutral second correction")
+    require(harness, "!kPlayer2Inputs[LATE_INPUT_C]",
+            "runtime guard rejects neutral third correction")
     require(harness, "run_replay_window(1)",
             "predicted remote-input replay")
     require(harness, "same_parts(&predicted, &reference)",
