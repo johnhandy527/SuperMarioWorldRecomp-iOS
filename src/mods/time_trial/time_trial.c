@@ -331,6 +331,10 @@ void SmwTimeTrialSetEnabled(bool enabled) {
     s_ghost = NULL;
     s_ghost_count = 0;
     s_ghost_loaded = false;
+    free(s_staff_ghost);
+    s_staff_ghost = NULL;
+    s_staff_ghost_count = 0;
+    s_staff_ghost_loaded = false;
   }
   s_enabled = enabled;
   if (!enabled) s_staff_recording_armed = false;
