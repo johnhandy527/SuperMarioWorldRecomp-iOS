@@ -146,15 +146,16 @@ static void load_ghost(uint8_t level, uint8_t players) {
   if (!root || !*root) return;
   if (s_ghost_loaded && s_ghost_level == level && s_ghost_players == players &&
       strcmp(s_ghost_root, root) == 0) return;
-  s_ghost_loaded = true;
-  if (snprintf(s_ghost_root, sizeof(s_ghost_root), "%s", root) >=
-      (int)sizeof(s_ghost_root)) {
-    s_ghost_root[0] = '\\0';
-    return;
-  }
   free(s_ghost);
   s_ghost = NULL;
   s_ghost_count = 0;
+  s_ghost_loaded = false;
+  if (snprintf(s_ghost_root, sizeof(s_ghost_root), "%s", root) >=
+      (int)sizeof(s_ghost_root)) {
+    s_ghost_root[0] = '\0';
+    return;
+  }
+  s_ghost_loaded = true;
   s_ghost_level = level;
   s_ghost_players = players;
   char path[1024];
