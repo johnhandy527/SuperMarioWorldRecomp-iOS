@@ -313,7 +313,15 @@ void SmwTimeTrialEndFrame(void) {
   if (!*best || elapsed < *best) {
     *best = elapsed;
     save_best_times();
-    (void)save_best_replay();
+    if (!save_best_replay()) {
+      char path[1024];
+      if (replay_path(path, sizeof(path), s_run.level, s_run.players, NULL))
+        (void)remove(path);
+      free(s_ghost);
+      s_ghost = NULL;
+      s_ghost_count = 0;
+      s_ghost_loaded = false;
+    }
   }
 }
 
