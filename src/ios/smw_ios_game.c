@@ -17,7 +17,7 @@
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
 #if TARGET_OS_IPHONE
-#include "ios/Renderer/SMWMetalRenderer.h"
+#include "SMWMetalRenderer.h"
 #define SMW_IOS_HAS_METAL_PRESENTER 1
 #endif
 #endif
