@@ -38,10 +38,10 @@ jobs:
           submodules: recursive
           fetch-depth: 0
 
-      - name: Select Xcode 27 toolchain
+      - name: Select hosted Xcode 26.6 toolchain
         uses: maxim-lobanov/setup-xcode@v1
         with:
-          xcode-version: "27.0"
+          xcode-version: "26.6.0"
 
       - name: Report Apple toolchain
         run: |
