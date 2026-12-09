@@ -168,6 +168,11 @@ int smw_ios_game_time_trial_status(uint32_t *elapsed_frames,
 static int smw_ios_run_frame(void *opaque, uint32_t player1, uint32_t player2) {
   player1 |= g_smw_ios_touch_input[0] | g_smw_ios_controller_input[0];
   player2 |= g_smw_ios_touch_input[1] | g_smw_ios_controller_input[1];
+#if defined(SNESRECOMP_NET)
+  /* A local best time must not be committed from a speculative online frame. */
+  if (snes_netplay_active() && SmwTimeTrialEnabled())
+    SmwTimeTrialSetEnabled(false);
+#endif
   SmwIOSGameContext *ctx = (SmwIOSGameContext *)opaque;
   if (!ctx || !ctx->started || !ctx->machine)
     return SNES_IOS_FRAME_ERROR;
