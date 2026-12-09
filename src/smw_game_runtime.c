@@ -9,6 +9,7 @@
 #include "smw_renderer.h"
 #include "smw_replay.h"
 #include "mods/coop/coop_runtime.h"
+#include "mods/time_trial/time_trial.h"
 #include "mods/coop/coop_storage.h"
 #include "mods/falcon/smw_falcon_presentation_runtime.h"
 #include "post_mortem.h"
@@ -70,12 +71,15 @@ void smw_game_runtime_shutdown(void) {
 }
 
 void smw_game_runtime_begin_sim_frame(unsigned frame) {
-  (void)frame;
+  SmwTimeTrialBeginFrame(frame, g_ram[0x100], (g_ram[0x16] & 0x10) != 0,
+      g_ram[0x1493], g_ram[0x1434], g_ram[0x13bf],
+      SmwCoopPlayerCount() > 1 ? 2u : 1u);
   smw_falcon_presentation_prepare_ppu(g_ppu);
 }
 
 void smw_game_runtime_end_sim_frame(const uint8_t *pixels, unsigned frame) {
   (void)pixels; (void)frame;
+  SmwTimeTrialEndFrame();
   SnesReplaySessionRendered();
 }
 
