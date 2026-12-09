@@ -186,7 +186,7 @@ static void load_staff_ghost(uint8_t level, uint8_t players) {
   s_staff_ghost_loaded = false;
   if (snprintf(s_staff_ghost_root, sizeof(s_staff_ghost_root), "%s", root) >=
       (int)sizeof(s_staff_ghost_root)) {
-    s_staff_ghost_root[0] = '\\0';
+    s_staff_ghost_root[0] = '\0';
     return;
   }
   s_staff_ghost_loaded = true;
@@ -333,6 +333,7 @@ void SmwTimeTrialSetEnabled(bool enabled) {
     s_ghost_loaded = false;
   }
   s_enabled = enabled;
+  if (!enabled) s_staff_recording_armed = false;
   clear_run();
 }
 
