@@ -20,6 +20,7 @@
 @property(nonatomic, strong) UIButton *timeTrialButton;
 @property(nonatomic, strong) UILabel *timeTrialLabel;
 @property(nonatomic, strong) UIButton *timeTrialReplayButton;
+@property(nonatomic, strong) UIButton *staffGhostRecordButton;
 @property(nonatomic) BOOL timeTrialEnabled;
 @property(nonatomic, strong) AVAudioEngine *audioEngine;
 @property(nonatomic, strong) AVAudioSourceNode *audioSource;
@@ -205,6 +206,15 @@ static NSString *SMWFormatTimeTrialFrames(uint32_t frames) {
                        forControlEvents:UIControlEventTouchUpInside];
   [self.view addSubview:self.timeTrialReplayButton];
 
+  self.staffGhostRecordButton = [UIButton buttonWithType:UIButtonTypeSystem];
+  [self.staffGhostRecordButton setTitle:@"RECORD IN-HOUSE STAFF GHOST" forState:UIControlStateNormal];
+  self.staffGhostRecordButton.titleLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleCaption1];
+  self.staffGhostRecordButton.translatesAutoresizingMaskIntoConstraints = NO;
+  self.staffGhostRecordButton.hidden = YES;
+  [self.staffGhostRecordButton addTarget:self action:@selector(recordInHouseStaffGhost)
+                        forControlEvents:UIControlEventTouchUpInside];
+  [self.view addSubview:self.staffGhostRecordButton];
+
   NSArray<NSString *> *labels = @[@"B", @"Y", @"Select", @"Start",
       @"↑", @"↓", @"←", @"→", @"A", @"X", @"L", @"R"];
   self.touchButtons = [NSMutableArray arrayWithCapacity:12];
@@ -256,7 +266,10 @@ static NSString *SMWFormatTimeTrialFrames(uint32_t frames) {
     [self.timeTrialLabel.heightAnchor constraintEqualToConstant:28],
     [self.timeTrialReplayButton.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
     [self.timeTrialReplayButton.topAnchor constraintEqualToAnchor:self.timeTrialLabel.bottomAnchor constant:2],
-    [self.timeTrialReplayButton.heightAnchor constraintEqualToConstant:28]
+    [self.timeTrialReplayButton.heightAnchor constraintEqualToConstant:28],
+    [self.staffGhostRecordButton.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+    [self.staffGhostRecordButton.topAnchor constraintEqualToAnchor:self.timeTrialReplayButton.bottomAnchor constant:2],
+    [self.staffGhostRecordButton.heightAnchor constraintEqualToConstant:28]
   ]];
 
   [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(controllerDidConnect:)
@@ -385,12 +398,21 @@ static NSString *SMWFormatTimeTrialFrames(uint32_t frames) {
   smw_ios_game_set_time_trial_enabled(self.timeTrialEnabled ? 1 : 0);
 }
 
+- (void)recordInHouseStaffGhost {
+  if (smw_ios_game_time_trial_staff_ghost_arm()) {
+    [self.staffGhostRecordButton setTitle:@"STAFF GHOST ARMED — COMPLETE A RUN"
+                                 forState:UIControlStateNormal];
+    self.staffGhostRecordButton.enabled = NO;
+  }
+}
+
 - (void)updateTimeTrialLabel {
   uint32_t elapsed = 0, best = 0;
   int running = 0, finished = 0;
   if (!smw_ios_game_time_trial_status(&elapsed, &best, &running, &finished)) {
     self.timeTrialLabel.hidden = YES;
     self.timeTrialReplayButton.hidden = YES;
+    self.staffGhostRecordButton.hidden = YES;
     return;
   }
   NSString *elapsedText = (running || finished) ? SMWFormatTimeTrialFrames(elapsed) : @"--:--.--";
@@ -407,6 +429,16 @@ static NSString *SMWFormatTimeTrialFrames(uint32_t frames) {
   BOOL replayAvailable = smw_ios_game_time_trial_replay_available() != 0;
   self.timeTrialReplayButton.hidden = !replayAvailable;
   self.timeTrialReplayButton.enabled = replayAvailable && !running;
+  BOOL hasStaffGhost = smw_ios_game_time_trial_staff_ghost_available() != 0;
+  self.staffGhostRecordButton.hidden = running;
+  if (!self.staffGhostRecordButton.enabled && hasStaffGhost) {
+    [self.staffGhostRecordButton setTitle:@"IN-HOUSE STAFF GHOST SAVED"
+                                 forState:UIControlStateNormal];
+  } else if (self.staffGhostRecordButton.enabled) {
+    [self.staffGhostRecordButton setTitle:(hasStaffGhost
+        ? @"RE-RECORD IN-HOUSE STAFF GHOST" : @"RECORD IN-HOUSE STAFF GHOST")
+                                 forState:UIControlStateNormal];
+  }
   [self.timeTrialReplayButton setTitle:(smw_ios_game_time_trial_replay_playing()
       ? @"REPLAY PLAYING" : @"PLAY BEST REPLAY (NEXT RUN)")
       forState:UIControlStateNormal];
