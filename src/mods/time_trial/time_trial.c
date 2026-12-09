@@ -264,6 +264,7 @@ void SmwTimeTrialBeginFrame(uint32_t frame, unsigned game_mode, bool paused,
         s_run.saw_level_exit = true;
         s_run.exit_frame = frame;
       }
+      if (!s_playback) s_replay_session = false;
     } else if (s_run.started) {
       /* Dying, abandoning, or returning to the overworld is not a result. */
       clear_run();
@@ -373,7 +374,6 @@ bool SmwTimeTrialReplayNext(uint8_t level, unsigned players,
       (players == 2 ? 2u : 1u) != s_ghost_players ||
       s_playback_index >= s_ghost_count) {
     s_playback = false;
-    s_replay_session = false;
     return false;
   }
   const SmwTimeTrialReplaySample *sample = &s_ghost[s_playback_index++];
