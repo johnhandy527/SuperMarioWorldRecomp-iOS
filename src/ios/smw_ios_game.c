@@ -56,6 +56,7 @@ static SmwIOSGameContext g_smw_ios_context;
 static uint16_t g_smw_ios_touch_input[2];
 static uint16_t g_smw_ios_controller_input[2];
 static uint8_t g_smw_ios_pixels[256u * 224u * 4u];
+static int g_smw_ios_staff_ghost_selected;
 
 #ifdef SMW_COOP_BUILD
 #define SMW_IOS_DISPLAY_NAME "Super Mario World Co-op"
@@ -214,6 +215,10 @@ int smw_ios_game_time_trial_staff_ghost_available(void) {
       SmwCoopPlayerCount() > 1 ? 2u : 1u) ? 1 : 0;
 }
 
+void smw_ios_game_time_trial_select_staff_ghost(int selected) {
+  g_smw_ios_staff_ghost_selected = selected != 0;
+}
+
 int smw_ios_game_time_trial_ghost_delta(int32_t *dx1, int32_t *dy1,
     int32_t *dx2, int32_t *dy2) {
   int32_t live_x1, live_y1, live_x2, live_y2;
@@ -288,20 +293,30 @@ static void smw_ios_present(void *opaque) {
   if (g_ppu && g_ppu->renderBuffer) {
     int32_t gx1 = 0, gy1 = 0, gx2 = 0, gy2 = 0;
     int ghost_count = 0;
-    if (SmwTimeTrialEnabled() && g_ram[0x100] == 0x14 &&
-        (SmwTimeTrialStaffGhostPosition(g_ram[0x13bf],
+    int using_staff_ghost = 0;
+    int have_selected_ghost = 0;
+    if (SmwTimeTrialEnabled() && g_ram[0x100] == 0x14) {
+      if (g_smw_ios_staff_ghost_selected) {
+        using_staff_ghost = SmwTimeTrialStaffGhostPosition(g_ram[0x13bf],
             SmwCoopPlayerCount() > 1 ? 2u : 1u,
-            SmwTimeTrialElapsedFrames(), &gx1, &gy1, &gx2, &gy2) ||
-         SmwTimeTrialGhostPosition(SmwTimeTrialElapsedFrames(),
-            &gx1, &gy1, &gx2, &gy2))) {
+            SmwTimeTrialElapsedFrames(), &gx1, &gy1, &gx2, &gy2) ? 1 : 0;
+        have_selected_ghost = using_staff_ghost;
+      } else {
+        have_selected_ghost = SmwTimeTrialGhostPosition(SmwTimeTrialElapsedFrames(),
+            &gx1, &gy1, &gx2, &gy2) ? 1 : 0;
+      }
+    }
+    if (have_selected_ghost) {
       int camera_x = (int)(uint16_t)(g_ram[0x1a] | ((uint16_t)g_ram[0x1b] << 8));
       int camera_y = (int)(uint16_t)(g_ram[0x1c] | ((uint16_t)g_ram[0x1d] << 8));
       ghost_count = SmwCoopPlayerCount() > 1 ? 2 : 1;
       /* The recorded player coordinate is the feet-center anchor. */
+      smw_ios_metal_renderer_set_staff_ghost_style(using_staff_ghost);
       smw_ios_metal_renderer_set_ghosts(gx1 - camera_x - 8,
           gy1 - camera_y - 28, gx2 - camera_x - 8, gy2 - camera_y - 28,
           ghost_count);
     } else {
+      smw_ios_metal_renderer_set_staff_ghost_style(0);
       smw_ios_metal_renderer_set_ghosts(0, 0, 0, 0, 0);
     }
     smw_ios_metal_renderer_present(g_ppu->renderBuffer, 256, 224, g_ppu->renderPitch);
