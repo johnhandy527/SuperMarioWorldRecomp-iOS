@@ -13,6 +13,8 @@
 <key>LSRequiresIPhoneOS</key><true/>
 <key>UIApplicationSupportsIndirectInputEvents</key><true/>
 <key>UILaunchScreen</key><dict/>
+<!-- Empty until a publisher key is authenticated and shipped in a signed app release. -->
+<key>SMWOfficialRecordPublisherKeys</key><dict/>
 <key>UISupportedInterfaceOrientations</key><array>
 <string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string>
 <string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationPortraitUpsideDown</string>
