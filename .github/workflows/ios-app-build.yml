@@ -70,12 +70,26 @@ jobs:
             -sdk iphoneos \
             -destination "generic/platform=iOS" \
             -archivePath "$RUNNER_TEMP/SMWRecompIOS.xcarchive" \
+            -derivedDataPath "$RUNNER_TEMP/SMWRecompIOS-DerivedData" \
             CODE_SIGNING_ALLOWED=NO \
             SKIP_INSTALL=NO \
             archive
       - name: Validate app bundle and create unsigned IPA container
         run: |
-          APP="$(find "$RUNNER_TEMP/SMWRecompIOS.xcarchive/Products/Applications" -maxdepth 1 -type d -name '*.app' -print -quit)"
+          ARCHIVE_APP="$RUNNER_TEMP/SMWRecompIOS.xcarchive/Products/Applications"
+          APP=""
+          if [ -d "$ARCHIVE_APP" ]; then
+            APP="$(find "$ARCHIVE_APP" -maxdepth 1 -type d -name '*.app' -print -quit)"
+          fi
+          # Some generated CMake/Xcode app schemes leave the unsigned app in
+          # ArchiveIntermediates/UninstalledProducts even when archive succeeds.
+          # Package that exact built product rather than assuming it was copied
+          # into Products/Applications by Xcode's archive installer.
+          if [ -z "$APP" ]; then
+            APP="$(find "$RUNNER_TEMP/SMWRecompIOS-DerivedData" \\
+              -path '*/ArchiveIntermediates/SMWRecompIOS/IntermediateBuildFilesPath/UninstalledProducts/iphoneos/*.app' \\
+              -prune -print -quit)"
+          fi
           test -n "$APP"
           test -d "$APP"
           EXECUTABLE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist")"
