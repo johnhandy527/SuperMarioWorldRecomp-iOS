@@ -36,6 +36,12 @@ bool SmwTimeTrialReplayPlaying(void);
 bool SmwTimeTrialGhostPosition(uint32_t elapsed_frame, int32_t *x1,
     int32_t *y1, int32_t *x2, int32_t *y2);
 
+/* In-house staff ghost: arm a real run for capture, then race its saved trace. */
+bool SmwTimeTrialStaffGhostArm(void);
+bool SmwTimeTrialStaffGhostAvailable(uint8_t level, unsigned players);
+bool SmwTimeTrialStaffGhostPosition(uint8_t level, unsigned players,
+    uint32_t elapsed_frame, int32_t *x1, int32_t *y1, int32_t *x2, int32_t *y2);
+
 #ifdef __cplusplus
 }
 #endif
