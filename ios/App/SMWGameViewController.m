@@ -396,13 +396,19 @@ static NSString *SMWFormatTimeTrialFrames(uint32_t frames) {
   NSString *bestText = best ? SMWFormatTimeTrialFrames(best) : @"--:--.--";
   int32_t dx1 = 0, dy1 = 0, dx2 = 0, dy2 = 0;
   BOOL hasGhost = smw_ios_game_time_trial_ghost_delta(&dx1, &dy1, &dx2, &dy2) != 0;
-  NSString *ghostText = hasGhost
-      ? [NSString stringWithFormat:@"GHOST ΔX %ld ΔY %ld", (long)dx1, (long)dy1]
-      : @"GHOST --";
+  NSString *ghostText = !hasGhost ? @"GHOST --" :
+      ((running || finished)
+        ? [NSString stringWithFormat:@"GHOST ΔX %ld ΔY %ld", (long)dx1, (long)dy1]
+        : @"GHOST READY");
   NSString *replayText = smw_ios_game_time_trial_replay_playing() ? @"   REPLAY" : @"";
   self.timeTrialLabel.text = [NSString stringWithFormat:@"TIME %@   BEST %@   %@%@", elapsedText, bestText, ghostText, replayText];
   self.timeTrialLabel.hidden = NO;
-  self.timeTrialReplayButton.hidden = !smw_ios_game_time_trial_replay_available();
+  BOOL replayAvailable = smw_ios_game_time_trial_replay_available() != 0;
+  self.timeTrialReplayButton.hidden = !replayAvailable;
+  self.timeTrialReplayButton.enabled = replayAvailable && !running && !finished;
+  [self.timeTrialReplayButton setTitle:(smw_ios_game_time_trial_replay_playing()
+      ? @"REPLAY PLAYING" : @"PLAY BEST REPLAY (NEXT RUN)")
+      forState:UIControlStateNormal];
 }
 
 - (void)playBestTimeTrialReplay {
