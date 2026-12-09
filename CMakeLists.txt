@@ -7,6 +7,7 @@ set(SMW_TITLE_SOURCES
     src/main.c
     src/smw_game_runtime.c
     src/mods/time_trial/time_trial.c
+    src/mods/time_trial/official_records.c
     src/ios/smw_ios_game.c
     src/smw_replay.c
     src/smw_00.c
