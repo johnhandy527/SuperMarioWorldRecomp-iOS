@@ -207,6 +207,10 @@ static int16_t g_smwAudioScratch[8192 * 2];
   for (GCController *controller in GCController.controllers)
     [self attachController:controller];
 
+  [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(audioSessionInterrupted:)
+      name:AVAudioSessionInterruptionNotification object:AVAudioSession.sharedInstance];
+  [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(audioRouteChanged:)
+      name:AVAudioSessionRouteChangeNotification object:AVAudioSession.sharedInstance];
   [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(hostDidSuspend)
       name:@"SMWHostDidSuspend" object:nil];
   [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(hostWillResume)
@@ -284,8 +288,11 @@ static int16_t g_smwAudioScratch[8192 * 2];
     if (gamepad.buttonX.isPressed) mask |= 1u << 9;
     if (gamepad.leftShoulder.isPressed) mask |= 1u << 10;
     if (gamepad.rightShoulder.isPressed) mask |= 1u << 11;
+    GCController *sourceController = controller;
     dispatch_async(dispatch_get_main_queue(), ^{
-      [weakSelf updateControllerMask:mask player:(unsigned)player];
+      SMWGameViewController *strongSelf = weakSelf;
+      if (strongSelf.gameControllers[@(player)] == sourceController)
+        [strongSelf updateControllerMask:mask player:(unsigned)player];
     });
   };
 }
@@ -382,6 +389,37 @@ static int16_t g_smwAudioScratch[8192 * 2];
     self.statusLabel.hidden = NO;
     self.openRomButton.hidden = YES;
   }
+}
+
+- (void)restartAudioForCurrentRoute {
+  if (!self.hostStarted) return;
+  [self stopAudio];
+  if (![self startAudio])
+    NSLog(@"[SMW iOS] Audio could not restart after an audio-route change.");
+}
+
+- (void)audioSessionInterrupted:(NSNotification *)notification {
+  NSNumber *typeValue = notification.userInfo[AVAudioSessionInterruptionTypeKey];
+  if (!typeValue) return;
+  AVAudioSessionInterruptionType type = (AVAudioSessionInterruptionType)typeValue.unsignedIntegerValue;
+  dispatch_async(dispatch_get_main_queue(), ^{
+    if (type == AVAudioSessionInterruptionTypeBegan) {
+      [self pauseAudio];
+    } else {
+      NSNumber *optionsValue = notification.userInfo[AVAudioSessionInterruptionOptionKey];
+      AVAudioSessionInterruptionOptions options =
+          (AVAudioSessionInterruptionOptions)optionsValue.unsignedIntegerValue;
+      if ((options & AVAudioSessionInterruptionOptionShouldResume) && self.hostStarted)
+        [self restartAudioForCurrentRoute];
+    }
+  });
+}
+
+- (void)audioRouteChanged:(NSNotification *)notification {
+  (void)notification;
+  dispatch_async(dispatch_get_main_queue(), ^{
+    if (self.hostStarted) [self restartAudioForCurrentRoute];
+  });
 }
 
 - (void)hostDidSuspend {
