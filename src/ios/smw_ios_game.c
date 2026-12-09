@@ -12,7 +12,6 @@
 #include "mods/coop/coop_guest.h"
 #include "mods/time_trial/time_trial.h"
 #include "mods/coop/coop_storage.h"
-#include "mods/time_trial/time_trial.h"
 #include "runner_input.h"
 #include "rom_identity.h"
 #include "snesrecomp_rom_identity.h"
