@@ -390,6 +390,7 @@ static NSString *SMWFormatTimeTrialFrames(uint32_t frames) {
   int running = 0, finished = 0;
   if (!smw_ios_game_time_trial_status(&elapsed, &best, &running, &finished)) {
     self.timeTrialLabel.hidden = YES;
+    self.timeTrialReplayButton.hidden = YES;
     return;
   }
   NSString *elapsedText = (running || finished) ? SMWFormatTimeTrialFrames(elapsed) : @"--:--.--";
