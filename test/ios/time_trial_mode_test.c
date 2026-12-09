@@ -144,6 +144,29 @@ int main(void) {
   frame(700, 0x14, 0, 0, 0x2b, 1);
   assert(SmwTimeTrialBestFrames() == 0);
 
+
+  /* Staff ghosts are captured only after explicitly arming a real in-game run.
+   * Their data lives in a separate per-level/per-roster file from personal bests. */
+  char staff_path[256];
+  (void)snprintf(staff_path, sizeof(staff_path),
+      "%s/time-trial-staff-v1-2c-1.dat", test_save_root);
+  (void)unlink(staff_path);
+  SmwTimeTrialResetRun();
+  assert(SmwTimeTrialStaffGhostArm());
+  frame(800, 0x14, 0, 0, 0x2c, 1);
+  SmwTimeTrialReplayRecordFrame(0x011, 0x022, 500, 600, 0, 0);
+  frame(809, 0x14, 1, 0, 0x2c, 1);
+  SmwTimeTrialReplayRecordFrame(0x033, 0x044, 520, 610, 0, 0);
+  SmwTimeTrialEndFrame();
+  assert(SmwTimeTrialStaffGhostAvailable(0x2c, 1));
+  int32_t staff_x = 0, staff_y = 0;
+  assert(SmwTimeTrialStaffGhostPosition(0x2c, 1, 2,
+      &staff_x, &staff_y, NULL, NULL));
+  assert(staff_x == 520 && staff_y == 610);
+  assert(SmwTimeTrialStaffGhostPosition(0x2c, 1, 1,
+      &staff_x, &staff_y, NULL, NULL));
+  assert(staff_x == 500 && staff_y == 600);
+
   char formatted[10];
   SmwTimeTrialFormatFrames(60, formatted);
   assert(strcmp(formatted, "00:01.00") == 0);
