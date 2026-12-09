@@ -194,6 +194,32 @@ int smw_ios_game_time_trial_status(uint32_t *elapsed_frames,
   return SmwTimeTrialEnabled() ? 1 : 0;
 }
 
+int smw_ios_game_time_trial_replay_available(void) {
+  return SmwTimeTrialReplayAvailable() ? 1 : 0;
+}
+
+int smw_ios_game_time_trial_replay_start(void) {
+  return SmwTimeTrialReplayStart() ? 1 : 0;
+}
+
+int smw_ios_game_time_trial_replay_playing(void) {
+  return SmwTimeTrialReplayPlaying() ? 1 : 0;
+}
+
+int smw_ios_game_time_trial_ghost_delta(int32_t *dx1, int32_t *dy1,
+    int32_t *dx2, int32_t *dy2) {
+  int32_t live_x1, live_y1, live_x2, live_y2;
+  int32_t ghost_x1, ghost_y1, ghost_x2, ghost_y2;
+  smw_ios_time_trial_positions(&live_x1, &live_y1, &live_x2, &live_y2);
+  if (!SmwTimeTrialGhostPosition(SmwTimeTrialElapsedFrames(),
+          &ghost_x1, &ghost_y1, &ghost_x2, &ghost_y2)) return 0;
+  if (dx1) *dx1 = ghost_x1 - live_x1;
+  if (dy1) *dy1 = ghost_y1 - live_y1;
+  if (dx2) *dx2 = ghost_x2 - live_x2;
+  if (dy2) *dy2 = ghost_y2 - live_y2;
+  return 1;
+}
+
 static int smw_ios_run_frame(void *opaque, uint32_t player1, uint32_t player2) {
   player1 |= g_smw_ios_touch_input[0] | g_smw_ios_controller_input[0];
   player2 |= g_smw_ios_touch_input[1] | g_smw_ios_controller_input[1];
