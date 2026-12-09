@@ -25,6 +25,12 @@ jobs:
         with:
           submodules: recursive
           fetch-depth: 0
+      - name: Install pinned Python build helper
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install content-helper packaging dependency
+        run: python -m pip install --disable-pip-version-check pyinstaller
       - name: Report Apple toolchain
         run: |
           xcodebuild -version
