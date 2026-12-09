@@ -9,6 +9,8 @@
 #include "common_rtl.h"
 #include "desktop/host_engine.h"
 #include "mods/coop/coop_runtime.h"
+#include "mods/coop/coop_guest.h"
+#include "mods/time_trial/time_trial.h"
 #include "mods/coop/coop_storage.h"
 #include "mods/time_trial/time_trial.h"
 #include "runner_input.h"
@@ -138,8 +140,35 @@ static void smw_ios_raster_pass(uint32_t frame) {
     g_rtl_game_info->draw_ppu_frame();
 }
 
-static void smw_ios_complete_raster_frame(uint32_t frame) {
+static uint16_t smw_ios_position_word(const uint8_t *bytes, uint16_t address) {
+  uint8_t lo = 0, hi = 0;
+  (void)coop_guest_peek((const CoopGuestPlayer *)bytes, address, &lo);
+  (void)coop_guest_peek((const CoopGuestPlayer *)bytes, (uint16_t)(address + 1u), &hi);
+  return (uint16_t)(lo | ((uint16_t)hi << 8));
+}
+
+static void smw_ios_time_trial_positions(int32_t *x1, int32_t *y1,
+                                         int32_t *x2, int32_t *y2) {
+  *x1 = (int32_t)(uint16_t)(g_ram[0xd1] | ((uint16_t)g_ram[0xd2] << 8));
+  *y1 = (int32_t)(uint16_t)(g_ram[0xd3] | ((uint16_t)g_ram[0xd4] << 8));
+  *x2 = *y2 = 0;
+  CoopMachine *machine = SmwCoopMachine();
+  if (!machine) return;
+  for (size_t i = 0; i < machine->actor_count; ++i) {
+    const CoopActor *actor = &machine->actors[i];
+    int32_t x = smw_ios_position_word(actor->guest.bytes, 0x00d1);
+    int32_t y = smw_ios_position_word(actor->guest.bytes, 0x00d3);
+    if (actor->input_seat == 0) { *x1 = x; *y1 = y; }
+    else if (actor->input_seat == 1) { *x2 = x; *y2 = y; }
+  }
+}
+
+static void smw_ios_complete_raster_frame(uint32_t frame,
+    uint16_t player1, uint16_t player2) {
   smw_ios_raster_pass(frame);
+  int32_t x1, y1, x2, y2;
+  smw_ios_time_trial_positions(&x1, &y1, &x2, &y2);
+  SmwTimeTrialReplayRecordFrame(player1, player2, x1, y1, x2, y2);
   smw_game_runtime_end_sim_frame(NULL, frame);
   smw_game_runtime_after_frame();
 }
@@ -195,19 +224,25 @@ static int smw_ios_run_frame(void *opaque, uint32_t player1, uint32_t player2) {
     if (!snesrecomp_host_engine_run_frame(network_word))
       return SNES_IOS_FRAME_ERROR; /* an admitted network tick may not be dropped */
 
-    smw_ios_complete_raster_frame(frame);
+    smw_ios_complete_raster_frame(frame, (uint16_t)player1, (uint16_t)player2);
     snes_netplay_finish_frame();
     ctx->simulation_tick = frame + 1u;
     return SNES_IOS_FRAME_ADVANCED;
   }
 #endif
 
+  uint16_t replay_player1 = 0, replay_player2 = 0;
+  if (SmwTimeTrialReplayNext(&replay_player1, &replay_player2)) {
+    player1 = replay_player1;
+    player2 = replay_player2;
+  }
+
   uint32_t word = SnesInputPackSeat((uint16_t)(player1 & SNES_INPUT_SEAT_MASK), 0) |
       SnesInputPackSeat((uint16_t)(player2 & SNES_INPUT_SEAT_MASK), 1) |
       (3u << 30);
   if (!snesrecomp_host_engine_run_frame(word))
     return SNES_IOS_FRAME_STALLED;
-  smw_ios_complete_raster_frame(frame);
+  smw_ios_complete_raster_frame(frame, (uint16_t)player1, (uint16_t)player2);
   ctx->simulation_tick = frame + 1u;
   return SNES_IOS_FRAME_ADVANCED;
 }
