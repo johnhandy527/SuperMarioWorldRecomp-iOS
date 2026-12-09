@@ -108,8 +108,8 @@ static bool load_saved(uint8_t level, uint8_t players) {
     SmwOfficialRecordPackageHeader canonical = header;
     memset(canonical.signature, 0, sizeof(canonical.signature));
     ok = header.level == level && header.players == players &&
-        s_verifier(header.key_id, &canonical, samples,
-            header.signature, samples, header.signature, samples, header.sample_count, s_verifier_context);
+        s_verifier(header.key_id, &canonical, header.signature,
+            samples, header.sample_count, s_verifier_context);
   }
   if (!ok) { free(samples); return false; }
   s_samples = samples;
@@ -144,8 +144,8 @@ bool SmwOfficialRecordImportFile(const char *package_path) {
 
   SmwOfficialRecordPackageHeader canonical = header;
   memset(canonical.signature, 0, sizeof(canonical.signature));
-  ok = s_verifier(header.key_id, &canonical, samples,
-      header.sample_count, s_verifier_context);
+  ok = s_verifier(header.key_id, &canonical, header.signature,
+      samples, header.sample_count, s_verifier_context);
   if (ok) ok = persist_package(header.level, header.players, &header, samples);
   if (ok) {
     free(s_samples);
