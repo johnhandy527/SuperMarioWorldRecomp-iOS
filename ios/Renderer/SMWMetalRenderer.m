@@ -1,6 +1,7 @@
 #import "SMWMetalRenderer.h"
 #import <Metal/Metal.h>
 #import <QuartzCore/CAMetalLayer.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
