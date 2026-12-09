@@ -36,6 +36,17 @@
 
 static int16_t g_smwAudioScratch[8192 * 2];
 
+static NSString *SMWFormatTimeTrialFrames(uint32_t frames) {
+  uint64_t centiseconds = ((uint64_t)frames * 100u + 30u) / 60u;
+  uint64_t minutes = centiseconds / 6000u;
+  uint64_t seconds = (centiseconds / 100u) % 60u;
+  uint64_t fraction = centiseconds % 100u;
+  if (minutes > 99u) { minutes = 99u; seconds = 59u; fraction = 99u; }
+  return [NSString stringWithFormat:@"%02llu:%02llu.%02llu",
+      (unsigned long long)minutes, (unsigned long long)seconds,
+      (unsigned long long)fraction];
+}
+
 @implementation SMWGameViewController
 
 - (BOOL)startAudio {
