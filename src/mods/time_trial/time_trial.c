@@ -227,7 +227,10 @@ static void start_run(uint32_t frame, uint8_t level, unsigned players) {
   if (replay_session) {
     s_replay_session = true;
     s_playback = replay_playing;
-    s_playback_index = replay_index;
+    /* The level-entry transition has already consumed the first recorded
+     * frame before the post-frame timer detects level mode. Resume at the
+     * next sample so the ghost and injected inputs stay frame-aligned. */
+    s_playback_index = replay_index == 0 ? 1u : replay_index;
   }
   s_run.started = true;
   s_run.level = level;
