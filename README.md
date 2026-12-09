@@ -37,7 +37,12 @@ recording for the next entry into that same level and roster; playback feeds
 the recorded inputs back through the game simulation. During a live run, a
 translucent pixel-art ghost character follows the saved best-run position in
 the game view (cyan for P1 and magenta for P2 in co-op), while the HUD reports
-the positional difference from the saved ghost. Replay files
+the positional difference from the saved ghost. **In-house Staff Ghosts** are
+recorded by arming a real run from the Time Trial HUD; the completed run is
+saved separately from the personal-best replay with its own checksum and
+level/player-count key. A saved Staff Ghost can be selected in place of the
+personal-best ghost and is tinted gold. No pre-filled or fabricated staff
+times are shipped; each record must be captured by completing the level in-game. Replay files
 include a checksum and are replaced atomically with a new best. A replay is
 available only for runs recorded after this feature is installed.
 Time Trial and its local replay recorder are disabled automatically when an
