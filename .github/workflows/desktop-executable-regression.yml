@@ -42,7 +42,7 @@ jobs:
           python-version: "3.13"
 
       - name: Install content-helper packaging dependency
-        run: python -m pip install --disable-pip-version-check pyinstaller
+        run: python -m pip install --disable-pip-version-check pyinstaller pillow
 
       - name: Report desktop toolchain and pins
         run: |
