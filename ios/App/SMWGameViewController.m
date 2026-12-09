@@ -430,7 +430,8 @@ static NSString *SMWFormatTimeTrialFrames(uint32_t frames) {
   }
   RtlEnsureSaveDir();
 
-  /* The engine currently permits only one machine boot per process and may   * retain the ROM pointer even when a later startup callback fails. Keep the
+  /* The engine currently permits only one machine boot per process and may
+   * retain the ROM pointer even when a later startup callback fails. Keep the
    * bytes alive and require an app restart after this point. */
   self.bootAttempted = YES;
   if (snesrecomp_ios_host_start(&_host, game) != 0) {
