@@ -334,7 +334,10 @@ void SmwTimeTrialReplayRecordFrame(uint16_t player1, uint16_t player2,
   };
 }
 
-bool SmwTimeTrialReplayAvailable(void) { return s_ghost_count != 0; }
+bool SmwTimeTrialReplayAvailable(uint8_t level, unsigned players) {
+  load_ghost(level, players == 2 ? 2 : 1);
+  return s_ghost_count != 0;
+}
 
 bool SmwTimeTrialReplayStart(uint8_t level, unsigned players) {
   if (!s_enabled || s_run.started || s_ghost_count == 0) return false;
