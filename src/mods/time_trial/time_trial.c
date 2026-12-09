@@ -343,11 +343,11 @@ bool SmwTimeTrialReplayAvailable(uint8_t level, unsigned players) {
 }
 
 bool SmwTimeTrialReplayStart(uint8_t level, unsigned players) {
-  if (!s_enabled || (s_run.started && !(s_run.finished && s_run.saw_level_exit)) || s_ghost_count == 0) return false;
+  if (!s_enabled ||
+      (s_run.started && !(s_run.finished && s_run.saw_level_exit))) return false;
   uint8_t roster = players == 2 ? 2 : 1;
-  if (s_ghost_level != level || s_ghost_players != roster) {
+  if (!s_ghost_loaded || s_ghost_level != level || s_ghost_players != roster)
     load_ghost(level, roster);
-  }
   if (!s_ghost_count) return false;
   s_playback_index = 0;
   s_playback = true;
