@@ -5,6 +5,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+_Static_assert(sizeof(SmwOfficialRecordPackageHeader) == 120,
+    "SOF1 v1 header layout must remain 120 bytes for signed canonicalization");
+_Static_assert(sizeof(SmwOfficialRecordSample) == 20,
+    "SOF1 v1 sample layout must remain 20 bytes for signed canonicalization");
+
 #define SMW_OFFICIAL_RECORD_MAGIC 0x31464f53u /* SOF1 */
 #define SMW_OFFICIAL_RECORD_VERSION 1u
 
