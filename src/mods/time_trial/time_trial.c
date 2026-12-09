@@ -50,6 +50,7 @@ static size_t s_recording_count, s_recording_capacity;
 static SmwTimeTrialReplaySample *s_ghost;
 static size_t s_ghost_count;
 static uint8_t s_ghost_level, s_ghost_players;
+static bool s_ghost_loaded;
 static size_t s_playback_index;
 static bool s_playback;
 static bool s_replay_session;
@@ -138,8 +139,9 @@ static void clear_recording(void) {
 }
 
 static void load_ghost(uint8_t level, uint8_t players) {
-  if (s_ghost && s_ghost_level == level && s_ghost_players == players)
+  if (s_ghost_loaded && s_ghost_level == level && s_ghost_players == players)
     return;
+  s_ghost_loaded = true;
   free(s_ghost);
   s_ghost = NULL;
   s_ghost_count = 0;
@@ -195,6 +197,7 @@ static bool save_best_replay(void) {
   s_ghost = NULL;
   s_ghost_count = 0;
   s_ghost_level = 0xff;
+  s_ghost_loaded = false;
   load_ghost(s_run.level, s_run.players);
   return true;
 }
