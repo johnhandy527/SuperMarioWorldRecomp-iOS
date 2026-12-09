@@ -49,6 +49,7 @@ static SmwTimeTrialReplaySample *s_recording;
 static size_t s_recording_count, s_recording_capacity;
 static SmwTimeTrialReplaySample *s_ghost;
 static size_t s_ghost_count;
+static uint8_t s_ghost_level, s_ghost_players;
 static size_t s_playback_index;
 static bool s_playback;
 static bool s_replay_session;
@@ -137,9 +138,13 @@ static void clear_recording(void) {
 }
 
 static void load_ghost(uint8_t level, uint8_t players) {
+  if (s_ghost && s_ghost_level == level && s_ghost_players == players)
+    return;
   free(s_ghost);
   s_ghost = NULL;
   s_ghost_count = 0;
+  s_ghost_level = level;
+  s_ghost_players = players;
   char path[1024];
   if (!replay_path(path, sizeof(path), level, players, NULL)) return;
   FILE *file = fopen(path, "rb");
@@ -186,6 +191,10 @@ static bool save_best_replay(void) {
     remove(temporary);
     return false;
   }
+  free(s_ghost);
+  s_ghost = NULL;
+  s_ghost_count = 0;
+  s_ghost_level = 0xff;
   load_ghost(s_run.level, s_run.players);
   return true;
 }
@@ -196,8 +205,16 @@ static void clear_run(void) {
 }
 
 static void start_run(uint32_t frame, uint8_t level, unsigned players) {
+  bool replay_session = s_replay_session;
+  bool replay_playing = s_playback;
+  size_t replay_index = s_playback_index;
   load_best_times();
   clear_run();
+  if (replay_session) {
+    s_replay_session = true;
+    s_playback = replay_playing;
+    s_playback_index = replay_index;
+  }
   s_run.started = true;
   s_run.level = level;
   s_run.players = players == 2 ? 2 : 1;
@@ -319,9 +336,13 @@ void SmwTimeTrialReplayRecordFrame(uint16_t player1, uint16_t player2,
 
 bool SmwTimeTrialReplayAvailable(void) { return s_ghost_count != 0; }
 
-bool SmwTimeTrialReplayStart(void) {
-  if (!s_enabled || !s_run.started || s_run.finished ||
-      SmwTimeTrialElapsedFrames() > 2u || !s_ghost_count) return false;
+bool SmwTimeTrialReplayStart(uint8_t level, unsigned players) {
+  if (!s_enabled || s_run.started || s_ghost_count == 0) return false;
+  uint8_t roster = players == 2 ? 2 : 1;
+  if (s_ghost_level != level || s_ghost_players != roster) {
+    load_ghost(level, roster);
+  }
+  if (!s_ghost_count) return false;
   s_playback_index = 0;
   s_playback = true;
   s_replay_session = true;
@@ -329,9 +350,13 @@ bool SmwTimeTrialReplayStart(void) {
   return true;
 }
 
-bool SmwTimeTrialReplayNext(uint16_t *player1, uint16_t *player2) {
-  if (!s_playback || s_playback_index >= s_ghost_count) {
+bool SmwTimeTrialReplayNext(uint8_t level, unsigned players,
+    uint16_t *player1, uint16_t *player2) {
+  if (!s_playback || level != s_ghost_level ||
+      (players == 2 ? 2u : 1u) != s_ghost_players ||
+      s_playback_index >= s_ghost_count) {
     s_playback = false;
+    s_replay_session = false;
     return false;
   }
   const SmwTimeTrialReplaySample *sample = &s_ghost[s_playback_index++];
