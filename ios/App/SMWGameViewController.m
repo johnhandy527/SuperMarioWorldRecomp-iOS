@@ -175,6 +175,26 @@ static NSString *SMWFormatTimeTrialFrames(uint32_t frames) {
   [self.openRomButton addTarget:self action:@selector(chooseROM) forControlEvents:UIControlEventTouchUpInside];
   [self.view addSubview:self.openRomButton];
 
+  self.timeTrialButton = [UIButton buttonWithType:UIButtonTypeSystem];
+  self.timeTrialEnabled = NO;
+  [self.timeTrialButton setTitle:@"Time Trial: OFF" forState:UIControlStateNormal];
+  self.timeTrialButton.titleLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];
+  self.timeTrialButton.translatesAutoresizingMaskIntoConstraints = NO;
+  [self.timeTrialButton addTarget:self action:@selector(toggleTimeTrialMode)
+                  forControlEvents:UIControlEventTouchUpInside];
+  [self.view addSubview:self.timeTrialButton];
+
+  self.timeTrialLabel = [UILabel new];
+  self.timeTrialLabel.textColor = UIColor.whiteColor;
+  self.timeTrialLabel.backgroundColor = [UIColor colorWithWhite:0 alpha:0.72];
+  self.timeTrialLabel.font = [UIFont monospacedDigitSystemFontOfSize:13 weight:UIFontWeightSemibold];
+  self.timeTrialLabel.textAlignment = NSTextAlignmentCenter;
+  self.timeTrialLabel.layer.cornerRadius = 6;
+  self.timeTrialLabel.layer.masksToBounds = YES;
+  self.timeTrialLabel.translatesAutoresizingMaskIntoConstraints = NO;
+  self.timeTrialLabel.hidden = YES;
+  [self.view addSubview:self.timeTrialLabel];
+
   NSArray<NSString *> *labels = @[@"B", @"Y", @"Select", @"Start",
       @"↑", @"↓", @"←", @"→", @"A", @"X", @"L", @"R"];
   self.touchButtons = [NSMutableArray arrayWithCapacity:12];
