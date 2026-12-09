@@ -51,6 +51,7 @@ static SmwTimeTrialReplaySample *s_ghost;
 static size_t s_ghost_count;
 static size_t s_playback_index;
 static bool s_playback;
+static bool s_replay_session;
 
 static bool s_enabled;
 static char s_loaded_root[512];
@@ -131,6 +132,7 @@ static bool replay_path(char *out, size_t capacity, uint8_t level,
 static void clear_recording(void) {
   s_recording_count = 0;
   s_playback = false;
+  s_replay_session = false;
   s_playback_index = 0;
 }
 
@@ -259,6 +261,7 @@ void SmwTimeTrialBeginFrame(uint32_t frame, unsigned game_mode, bool paused,
 
 void SmwTimeTrialEndFrame(void) {
   if (!s_enabled || !s_run.finished || !s_run.pending_commit) return;
+  if (s_replay_session) { s_run.pending_commit = false; return; }
   s_run.pending_commit = false;
 
   unsigned player_index = s_run.players == 2 ? 1u : 0u;
@@ -296,7 +299,7 @@ unsigned SmwTimeTrialPlayers(void) { return s_run.players; }
 
 void SmwTimeTrialReplayRecordFrame(uint16_t player1, uint16_t player2,
     int32_t x1, int32_t y1, int32_t x2, int32_t y2) {
-  if (!s_enabled || s_playback || !s_run.started ||
+  if (!s_enabled || s_playback || s_replay_session || !s_run.started ||
       (!s_run.pending_commit && s_run.finished) ||
       s_recording_count >= SMW_TIME_TRIAL_REPLAY_MAX_FRAMES) return;
   if (s_recording_count == s_recording_capacity) {
@@ -321,6 +324,7 @@ bool SmwTimeTrialReplayStart(void) {
       SmwTimeTrialElapsedFrames() > 2u || !s_ghost_count) return false;
   s_playback_index = 0;
   s_playback = true;
+  s_replay_session = true;
   s_recording_count = 0;
   return true;
 }
