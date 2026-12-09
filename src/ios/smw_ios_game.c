@@ -66,7 +66,7 @@ static uint8_t g_smw_ios_pixels[256u * 224u * 4u];
 
 #if defined(SNESRECOMP_NET_ROLLBACK)
 static void smw_ios_raster_pass(uint32_t frame);
-static void smw_ios_complete_raster_frame(uint32_t frame);
+static void smw_ios_complete_raster_frame(uint32_t frame, uint16_t player1, uint16_t player2);
 
 static void smw_ios_rollback_frame(uint32_t input_word, uint32_t tick) {
   /* Use exactly the same title-frame hooks and raster boundary as live
