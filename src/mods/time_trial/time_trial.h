@@ -29,8 +29,9 @@ void SmwTimeTrialFormatFrames(uint32_t frames, char out[10]);
 void SmwTimeTrialReplayRecordFrame(uint16_t player1, uint16_t player2,
     int32_t x1, int32_t y1, int32_t x2, int32_t y2);
 bool SmwTimeTrialReplayAvailable(void);
-bool SmwTimeTrialReplayStart(void);
-bool SmwTimeTrialReplayNext(uint16_t *player1, uint16_t *player2);
+bool SmwTimeTrialReplayStart(uint8_t level, unsigned players);
+bool SmwTimeTrialReplayNext(uint8_t level, unsigned players,
+    uint16_t *player1, uint16_t *player2);
 bool SmwTimeTrialReplayPlaying(void);
 bool SmwTimeTrialGhostPosition(uint32_t elapsed_frame, int32_t *x1,
     int32_t *y1, int32_t *x2, int32_t *y2);
