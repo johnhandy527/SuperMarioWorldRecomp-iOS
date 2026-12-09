@@ -227,7 +227,14 @@ static void start_run(uint32_t frame, uint8_t level, unsigned players) {
 }
 
 void SmwTimeTrialSetEnabled(bool enabled) {
-  if (enabled) load_best_times();
+  if (enabled) {
+    load_best_times();
+  } else {
+    free(s_ghost);
+    s_ghost = NULL;
+    s_ghost_count = 0;
+    s_ghost_loaded = false;
+  }
   s_enabled = enabled;
   clear_run();
 }
