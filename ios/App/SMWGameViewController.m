@@ -28,6 +28,7 @@
 @property(nonatomic) uint8_t *romBytes;
 @property(nonatomic) BOOL hostStarted;
 @property(nonatomic) BOOL bootAttempted;
+@property(nonatomic) BOOL audioInterrupted;
 @end
 
 static int16_t g_smwAudioScratch[8192 * 2];
@@ -89,6 +90,11 @@ static int16_t g_smwAudioScratch[8192 * 2];
         if (isSilence) *isSilence = NO;
         return noErr;
       }];
+  if (!self.audioSource) {
+    self.audioEngine = nil;
+    [session setActive:NO error:nil];
+    return NO;
+  }
   [self.audioEngine attachNode:self.audioSource];
   [self.audioEngine connect:self.audioSource to:self.audioEngine.mainMixerNode format:format];
   if (![self.audioEngine startAndReturnError:&error]) {
@@ -404,8 +410,10 @@ static int16_t g_smwAudioScratch[8192 * 2];
   AVAudioSessionInterruptionType type = (AVAudioSessionInterruptionType)typeValue.unsignedIntegerValue;
   dispatch_async(dispatch_get_main_queue(), ^{
     if (type == AVAudioSessionInterruptionTypeBegan) {
+      self.audioInterrupted = YES;
       [self pauseAudio];
     } else {
+      self.audioInterrupted = NO;
       NSNumber *optionsValue = notification.userInfo[AVAudioSessionInterruptionOptionKey];
       AVAudioSessionInterruptionOptions options =
           (AVAudioSessionInterruptionOptions)optionsValue.unsignedIntegerValue;
@@ -418,7 +426,8 @@ static int16_t g_smwAudioScratch[8192 * 2];
 - (void)audioRouteChanged:(NSNotification *)notification {
   (void)notification;
   dispatch_async(dispatch_get_main_queue(), ^{
-    if (self.hostStarted) [self restartAudioForCurrentRoute];
+    if (self.hostStarted && !self.audioInterrupted)
+      [self restartAudioForCurrentRoute];
   });
 }
 
