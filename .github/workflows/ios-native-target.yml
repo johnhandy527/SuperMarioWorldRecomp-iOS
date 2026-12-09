@@ -64,7 +64,8 @@ jobs:
             -o "$RUNNER_TEMP/time-trial-mode-test"
           "$RUNNER_TEMP/time-trial-mode-test"
 
-      - name: Verify native host frame progression under stalls and suspension        run: |
+      - name: Verify native host frame progression under stalls and suspension
+        run: |
           cc -std=c11 -Wall -Wextra -Werror \
             -Isnesrecomp/runner/src \
             test/ios/ios_host_frame_clock_test.c \
