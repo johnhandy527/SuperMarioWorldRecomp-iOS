@@ -281,7 +281,11 @@ void SmwTimeTrialBeginFrame(uint32_t frame, unsigned game_mode, bool paused,
 
 void SmwTimeTrialEndFrame(void) {
   if (!s_enabled || !s_run.finished || !s_run.pending_commit) return;
-  if (s_replay_session) { s_run.pending_commit = false; return; }
+  if (s_replay_session) {
+    s_run.pending_commit = false;
+    if (!s_playback) s_replay_session = false;
+    return;
+  }
   s_run.pending_commit = false;
 
   unsigned player_index = s_run.players == 2 ? 1u : 0u;
