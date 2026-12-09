@@ -418,8 +418,19 @@ static NSString *SMWFormatTimeTrialFrames(uint32_t frames) {
     return;
   }
 
-  /* The engine currently permits only one machine boot per process and may
-   * retain the ROM pointer even when a later startup callback fails. Keep the
+  /* Keep SRAM, save states, and Time Trial personal bests in the writable
+   * application Documents container, never inside the read-only app bundle. */
+  NSArray<NSString *> *documentDirectories = NSSearchPathForDirectoriesInDomains(
+      NSDocumentDirectory, NSUserDomainMask, YES);
+  NSString *documents = documentDirectories.firstObject;
+  NSString *saveRoot = [documents stringByAppendingPathComponent:@"SuperMarioWorldRecomp/saves"];
+  if (!documents.length || !RtlSetSaveBaseRoot(saveRoot.fileSystemRepresentation)) {
+    [self setStatus:@"Could not prepare the writable save folder."];
+    return;
+  }
+  RtlEnsureSaveDir();
+
+  /* The engine currently permits only one machine boot per process and may   * retain the ROM pointer even when a later startup callback fails. Keep the
    * bytes alive and require an app restart after this point. */
   self.bootAttempted = YES;
   if (snesrecomp_ios_host_start(&_host, game) != 0) {
