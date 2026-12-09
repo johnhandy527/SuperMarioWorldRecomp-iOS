@@ -405,7 +405,7 @@ static NSString *SMWFormatTimeTrialFrames(uint32_t frames) {
   self.timeTrialLabel.hidden = NO;
   BOOL replayAvailable = smw_ios_game_time_trial_replay_available() != 0;
   self.timeTrialReplayButton.hidden = !replayAvailable;
-  self.timeTrialReplayButton.enabled = replayAvailable && !running && !finished;
+  self.timeTrialReplayButton.enabled = replayAvailable && !running;
   [self.timeTrialReplayButton setTitle:(smw_ios_game_time_trial_replay_playing()
       ? @"REPLAY PLAYING" : @"PLAY BEST REPLAY (NEXT RUN)")
       forState:UIControlStateNormal];
