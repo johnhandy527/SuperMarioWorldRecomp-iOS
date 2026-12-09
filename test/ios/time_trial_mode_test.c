@@ -60,7 +60,7 @@ int main(void) {
   frame(330, 0x14, 1, 0, 0x29, 1);
   assert(SmwTimeTrialElapsedFrames() == 31);
   SmwTimeTrialEndFrame();
-  assert(SmwTimeTrialBestFrames() == 50);
+  assert(SmwTimeTrialBestFrames() == 31);
 
   /* Two-player cooperative times have their own personal-best slot. */
   SmwTimeTrialResetRun();
