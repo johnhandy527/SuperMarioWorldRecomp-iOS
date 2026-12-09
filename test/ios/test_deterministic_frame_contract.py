@@ -16,8 +16,13 @@ class IOSFrameClockContractTests(unittest.TestCase):
         self.assertIn("smw_game_runtime_begin_sim_frame(frame);", source)
         self.assertIn("smw_game_runtime_end_sim_frame(NULL, frame);", source)
         self.assertIn("smw_game_runtime_after_frame();", source)
-        self.assertIn("smw_ios_complete_raster_frame(tick);", source)
+        self.assertIn("smw_ios_raster_pass(tick);", source)
         self.assertNotIn("(void)tick;", source)
+        rollback = source.split("static void smw_ios_rollback_frame", 1)[1].split("#endif", 1)[0]
+        self.assertNotIn("smw_game_runtime_end_sim_frame", rollback)
+        self.assertNotIn("smw_game_runtime_after_frame", rollback)
+        self.assertIn("smw_game_runtime_end_sim_frame(NULL, frame);", source)
+        self.assertIn("smw_game_runtime_after_frame();", source)
         self.assertIn("frame = snes_netplay_sim_tick();", source)
         self.assertIn("smw_ios_complete_raster_frame(frame);", source)
 
