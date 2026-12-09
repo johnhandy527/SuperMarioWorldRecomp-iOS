@@ -1,6 +1,8 @@
 #import "SMWMetalRenderer.h"
 #import <Metal/Metal.h>
 #import <QuartzCore/CAMetalLayer.h>
+#include <stdlib.h>
+#include <string.h>
 
 static CAMetalLayer *s_layer;
 static id<MTLDevice> s_device;
@@ -8,6 +10,61 @@ static id<MTLCommandQueue> s_queue;
 static id<MTLRenderPipelineState> s_pipeline;
 static id<MTLTexture> s_texture;
 static int s_width, s_height;
+
+static int s_ghost_x[2], s_ghost_y[2], s_ghost_count;
+static uint8_t *s_composited_pixels;
+static size_t s_composited_capacity;
+
+/* Compact 16x32 pixel-art runner silhouette, tinted at low alpha. */
+static const uint16_t s_ghost_mask[32] = {
+  0x03c0,0x07e0,0x0ff0,0x1ff8,0x3ffc,0x3ffc,0x1ff8,0x0ff0,
+  0x07e0,0x0ff0,0x1ff8,0x3ffc,0x7ffe,0x7ffe,0x3ffc,0x3ffc,
+  0x3ffc,0x3ffc,0x1ff8,0x1ff8,0x1ff8,0x1ff8,0x3ffc,0x3ffc,
+  0x3ffc,0x3ffc,0x1ff8,0x1ff8,0x0ff0,0x0ff0,0x0ff0,0x0ff0
+};
+
+void smw_ios_metal_renderer_set_ghosts(int x1, int y1, int x2, int y2,
+                                       int player_count) {
+  s_ghost_count = player_count < 0 ? 0 : (player_count > 2 ? 2 : player_count);
+  s_ghost_x[0] = x1; s_ghost_y[0] = y1;
+  s_ghost_x[1] = x2; s_ghost_y[1] = y2;
+}
+
+static const unsigned char *SMWCompositeGhosts(const unsigned char *pixels,
+    int width, int height, size_t pitch) {
+  if (!s_ghost_count || width <= 0 || height <= 0) return pixels;
+  size_t required = pitch * (size_t)height;
+  if (required > s_composited_capacity) {
+    uint8_t *replacement = realloc(s_composited_pixels, required);
+    if (!replacement) return pixels;
+    s_composited_pixels = replacement;
+    s_composited_capacity = required;
+  }
+  memcpy(s_composited_pixels, pixels, required);
+  for (int player = 0; player < s_ghost_count; ++player) {
+    const unsigned char tint_b = player == 0 ? 255 : 220;
+    const unsigned char tint_g = player == 0 ? 235 : 110;
+    const unsigned char tint_r = player == 0 ? 105 : 255;
+    const unsigned alpha = 112;
+    for (int sy = 0; sy < 32; ++sy) {
+      int dy = s_ghost_y[player] + sy;
+      if (dy < 0 || dy >= height) continue;
+      uint16_t row = s_ghost_mask[sy];
+      for (int sx = 0; sx < 16; ++sx) {
+        if (!(row & (uint16_t)(1u << (15 - sx)))) continue;
+        int dx = s_ghost_x[player] + sx;
+        if (dx < 0 || dx >= width) continue;
+        unsigned char *dst = s_composited_pixels + (size_t)dy * pitch + (size_t)dx * 4u;
+        dst[0] = (unsigned char)((dst[0] * (255u-alpha) + tint_b * alpha) / 255u);
+        dst[1] = (unsigned char)((dst[1] * (255u-alpha) + tint_g * alpha) / 255u);
+        dst[2] = (unsigned char)((dst[2] * (255u-alpha) + tint_r * alpha) / 255u);
+        dst[3] = 255;
+      }
+    }
+  }
+  return s_composited_pixels;
+}
+
 
 static BOOL SMWCreatePipeline(void) {
   if (!s_layer || !s_device || !s_layer.pixelFormat) return NO;
@@ -66,7 +123,7 @@ void smw_ios_metal_renderer_present(const unsigned char *pixels,
       s_width = width; s_height = height;
     }
     [s_texture replaceRegion:MTLRegionMake2D(0, 0, width, height)
-                 mipmapLevel:0 withBytes:pixels bytesPerRow:pitch];
+                 mipmapLevel:0 withBytes:SMWCompositeGhosts(pixels, width, height, pitch) bytesPerRow:pitch];
 
     id<CAMetalDrawable> drawable = [s_layer nextDrawable];
     if (!drawable || drawable.texture.width == 0 || drawable.texture.height == 0) return;
@@ -102,4 +159,6 @@ void smw_ios_metal_renderer_present(const unsigned char *pixels,
 void smw_ios_metal_renderer_shutdown(void) {
   s_texture = nil; s_pipeline = nil; s_queue = nil;
   s_layer = nil; s_device = nil; s_width = s_height = 0;
+  s_ghost_count = 0;
+  free(s_composited_pixels); s_composited_pixels = NULL; s_composited_capacity = 0;
 }
