@@ -49,7 +49,6 @@ static bool read_package(FILE *file, SmwOfficialRecordPackageHeader *header,
       header->elapsed_frames == 0 ||
       header->sample_count == 0 ||
       header->sample_count > SMW_OFFICIAL_RECORD_MAX_FRAMES ||
-      header->sample_count > SIZE_MAX / sizeof(SmwOfficialRecordSample) ||
       header->sample_count != header->elapsed_frames) return false;
 
   size_t count = (size_t)header->sample_count;
@@ -110,7 +109,7 @@ static bool load_saved(uint8_t level, uint8_t players) {
     memset(canonical.signature, 0, sizeof(canonical.signature));
     ok = header.level == level && header.players == players &&
         s_verifier(header.key_id, &canonical, samples,
-            header.sample_count, s_verifier_context);
+            header.signature, samples, header.signature, samples, header.sample_count, s_verifier_context);
   }
   if (!ok) { free(samples); return false; }
   s_samples = samples;
