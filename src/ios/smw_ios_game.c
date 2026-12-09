@@ -276,8 +276,24 @@ static int smw_ios_run_frame(void *opaque, uint32_t player1, uint32_t player2) {
 static void smw_ios_present(void *opaque) {
 #if SMW_IOS_HAS_METAL_PRESENTER
   (void)opaque;
-  if (g_ppu && g_ppu->renderBuffer)
+  if (g_ppu && g_ppu->renderBuffer) {
+    int32_t gx1 = 0, gy1 = 0, gx2 = 0, gy2 = 0;
+    int ghost_count = 0;
+    if (SmwTimeTrialEnabled() && g_ram[0x100] == 0x14 &&
+        SmwTimeTrialGhostPosition(SmwTimeTrialElapsedFrames(),
+            &gx1, &gy1, &gx2, &gy2)) {
+      int camera_x = (int)(uint16_t)(g_ram[0x1a] | ((uint16_t)g_ram[0x1b] << 8));
+      int camera_y = (int)(uint16_t)(g_ram[0x1c] | ((uint16_t)g_ram[0x1d] << 8));
+      ghost_count = SmwCoopPlayerCount() > 1 ? 2 : 1;
+      /* The recorded player coordinate is the feet-center anchor. */
+      smw_ios_metal_renderer_set_ghosts(gx1 - camera_x - 8,
+          gy1 - camera_y - 28, gx2 - camera_x - 8, gy2 - camera_y - 28,
+          ghost_count);
+    } else {
+      smw_ios_metal_renderer_set_ghosts(0, 0, 0, 0, 0);
+    }
     smw_ios_metal_renderer_present(g_ppu->renderBuffer, 256, 224, g_ppu->renderPitch);
+  }
 #else
   (void)opaque;
 #endif
