@@ -136,7 +136,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     snesrecomp_target_mod_catalog(${SMW_TARGET}
         "${CMAKE_CURRENT_SOURCE_DIR}/mods/preloaded")
     # The SMW iOS descriptor includes the app-owned Metal presenter header.
-    target_include_directories(${SMW_TARGET} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_include_directories(${SMW_TARGET} PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/ios/Renderer")
 
     # Build the actual UIKit application bundle in the same Xcode project as
     # the native game archive. The desktop executable path below is unchanged.
@@ -147,8 +148,10 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
         ios/App/SMWGameViewController.m
         ios/Renderer/SMWMetalRenderer.m)
     target_include_directories(SMWRecompIOS PRIVATE
-        "${CMAKE_CURRENT_SOURCE_DIR}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/ios"
+        "${CMAKE_CURRENT_SOURCE_DIR}/ios/Renderer"
         "${CMAKE_CURRENT_SOURCE_DIR}/src"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/ios"
         "${SNESRECOMP_ROOT}/runner/src"
         "${SNESRECOMP_ROOT}/runner/src/ios")
     target_compile_options(SMWRecompIOS PRIVATE
