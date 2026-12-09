@@ -237,7 +237,13 @@ static NSString *SMWFormatTimeTrialFrames(uint32_t frames) {
     [self.statusLabel.leadingAnchor constraintGreaterThanOrEqualToAnchor:self.view.leadingAnchor constant:20],
     [self.statusLabel.trailingAnchor constraintLessThanOrEqualToAnchor:self.view.trailingAnchor constant:-20],
     [self.openRomButton.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
-    [self.openRomButton.topAnchor constraintEqualToAnchor:self.statusLabel.bottomAnchor constant:18]
+    [self.openRomButton.topAnchor constraintEqualToAnchor:self.statusLabel.bottomAnchor constant:18],
+    [self.timeTrialButton.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+    [self.timeTrialButton.topAnchor constraintEqualToAnchor:self.openRomButton.bottomAnchor constant:10],
+    [self.timeTrialLabel.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+    [self.timeTrialLabel.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:48],
+    [self.timeTrialLabel.widthAnchor constraintGreaterThanOrEqualToConstant:220],
+    [self.timeTrialLabel.heightAnchor constraintEqualToConstant:28]
   ]];
 
   [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(controllerDidConnect:)
@@ -359,8 +365,27 @@ static NSString *SMWFormatTimeTrialFrames(uint32_t frames) {
   self.touchPlayer = (unsigned)selector.selectedSegmentIndex;
 }
 
-- (void)chooseROM {
-  UIDocumentPickerViewController *picker =
+- (void)toggleTimeTrialMode {
+  self.timeTrialEnabled = !self.timeTrialEnabled;
+  [self.timeTrialButton setTitle:(self.timeTrialEnabled ? @"Time Trial: ON" : @"Time Trial: OFF")
+                        forState:UIControlStateNormal];
+  smw_ios_game_set_time_trial_enabled(self.timeTrialEnabled ? 1 : 0);
+}
+
+- (void)updateTimeTrialLabel {
+  uint32_t elapsed = 0, best = 0;
+  int running = 0, finished = 0;
+  if (!smw_ios_game_time_trial_status(&elapsed, &best, &running, &finished)) {
+    self.timeTrialLabel.hidden = YES;
+    return;
+  }
+  NSString *elapsedText = (running || finished) ? SMWFormatTimeTrialFrames(elapsed) : @"--:--.--";
+  NSString *bestText = best ? SMWFormatTimeTrialFrames(best) : @"--:--.--";
+  self.timeTrialLabel.text = [NSString stringWithFormat:@"TIME %@   BEST %@", elapsedText, bestText];
+  self.timeTrialLabel.hidden = NO;
+}
+
+- (void)chooseROM {  UIDocumentPickerViewController *picker =
       [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeData]
       asCopy:YES];
   picker.delegate = self;
@@ -407,7 +432,9 @@ static NSString *SMWFormatTimeTrialFrames(uint32_t frames) {
   if (![self startAudio]) NSLog(@"[SMW iOS] Game started without an audio output device.");
   self.statusLabel.hidden = YES;
   self.openRomButton.hidden = YES;
+  self.timeTrialButton.hidden = YES;
   self.playerSelector.hidden = NO;
+  [self updateTimeTrialLabel];
   for (UIButton *control in self.touchButtons) control.hidden = NO;
   self.displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(displayFrame:)];
   if (@available(iOS 15.0, *)) self.displayLink.preferredFrameRateRange = CAFrameRateRangeMake(60, 60, 60);
@@ -428,6 +455,9 @@ static NSString *SMWFormatTimeTrialFrames(uint32_t frames) {
     self.statusLabel.text = @"The game host stopped after a frame error. Please restart the app.";
     self.statusLabel.hidden = NO;
     self.openRomButton.hidden = YES;
+    self.timeTrialLabel.hidden = YES;
+  } else if (self.hostStarted) {
+    [self updateTimeTrialLabel];
   }
 }
 
