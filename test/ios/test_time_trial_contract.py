@@ -36,6 +36,21 @@ class TimeTrialIntegrationContract(unittest.TestCase):
         cmake = (ROOT / "CMakeLists.txt").read_text()
         self.assertIn("src/mods/time_trial/time_trial.c", cmake)
 
+    def test_best_replay_and_ghost_are_frame_driven_and_wired_to_ios(self):
+        source = (ROOT / "src/mods/time_trial/time_trial.c").read_text()
+        self.assertIn("SmwTimeTrialReplayRecordFrame", source)
+        self.assertIn("SmwTimeTrialReplayNext", source)
+        self.assertIn("SmwTimeTrialGhostPosition", source)
+        self.assertIn("time-trial-replay-v1-", source)
+        self.assertIn("replay_checksum", source)
+        self.assertNotIn("clock_gettime", source)
+        ios = (ROOT / "src/ios/smw_ios_game.c").read_text()
+        self.assertIn("SmwTimeTrialReplayRecordFrame(player1, player2", ios)
+        self.assertIn("SmwTimeTrialReplayNext(g_ram[0x13bf]", ios)
+        host = (ROOT / "ios/App/SMWGameViewController.m").read_text()
+        self.assertIn("PLAY BEST REPLAY", host)
+        self.assertIn("GHOST ΔX", host)
+
 
 if __name__ == "__main__":
     unittest.main()
