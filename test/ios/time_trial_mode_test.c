@@ -30,13 +30,31 @@ int main(void) {
   SmwTimeTrialSetEnabled(true);
   frame(100, 0x14, 0, 0, 0x29, 1);
   assert(SmwTimeTrialRunning());
+  SmwTimeTrialReplayRecordFrame(0x001, 0x002, 100, 200, 0, 0);
   frame(159, 0x14, 0, 0, 0x29, 1);
+  SmwTimeTrialReplayRecordFrame(0x003, 0x004, 110, 205, 0, 0);
   assert(SmwTimeTrialElapsedFrames() == 60);
   frame(160, 0x14, 1, 0, 0x29, 1);
+  SmwTimeTrialReplayRecordFrame(0x005, 0x006, 120, 210, 0, 0);
   assert(SmwTimeTrialFinished());
   assert(SmwTimeTrialElapsedFrames() == 61);
   SmwTimeTrialEndFrame();
   assert(SmwTimeTrialBestFrames() == 61);
+  assert(SmwTimeTrialReplayAvailable(0x29, 1));
+  int32_t ghost_x = 0, ghost_y = 0;
+  assert(SmwTimeTrialGhostPosition(2, &ghost_x, &ghost_y, NULL, NULL));
+  assert(ghost_x == 110 && ghost_y == 205);
+  SmwTimeTrialResetRun();
+  assert(SmwTimeTrialReplayStart(0x29, 1));
+  uint16_t replay_p1 = 0, replay_p2 = 0;
+  assert(SmwTimeTrialReplayNext(0x29, 1, &replay_p1, &replay_p2));
+  assert(replay_p1 == 0x001 && replay_p2 == 0x002);
+  assert(SmwTimeTrialReplayNext(0x29, 1, &replay_p1, &replay_p2));
+  assert(replay_p1 == 0x003 && replay_p2 == 0x004);
+  assert(SmwTimeTrialReplayNext(0x29, 1, &replay_p1, &replay_p2));
+  assert(replay_p1 == 0x005 && replay_p2 == 0x006);
+  assert(!SmwTimeTrialReplayNext(0x29, 1, &replay_p1, &replay_p2));
+  SmwTimeTrialResetRun();
 
   /* Reload the saved file from a fresh save namespace to exercise disk persistence. */
   const char *reload_root = "/tmp/smw-time-trial-reload";
