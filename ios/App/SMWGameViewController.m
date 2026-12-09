@@ -19,6 +19,7 @@
 @property(nonatomic, strong) UIButton *openRomButton;
 @property(nonatomic, strong) UIButton *timeTrialButton;
 @property(nonatomic, strong) UILabel *timeTrialLabel;
+@property(nonatomic, strong) UIButton *timeTrialReplayButton;
 @property(nonatomic) BOOL timeTrialEnabled;
 @property(nonatomic, strong) AVAudioEngine *audioEngine;
 @property(nonatomic, strong) AVAudioSourceNode *audioSource;
@@ -195,6 +196,15 @@ static NSString *SMWFormatTimeTrialFrames(uint32_t frames) {
   self.timeTrialLabel.hidden = YES;
   [self.view addSubview:self.timeTrialLabel];
 
+  self.timeTrialReplayButton = [UIButton buttonWithType:UIButtonTypeSystem];
+  [self.timeTrialReplayButton setTitle:@"PLAY BEST REPLAY" forState:UIControlStateNormal];
+  self.timeTrialReplayButton.titleLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleCaption1];
+  self.timeTrialReplayButton.translatesAutoresizingMaskIntoConstraints = NO;
+  self.timeTrialReplayButton.hidden = YES;
+  [self.timeTrialReplayButton addTarget:self action:@selector(playBestTimeTrialReplay)
+                       forControlEvents:UIControlEventTouchUpInside];
+  [self.view addSubview:self.timeTrialReplayButton];
+
   NSArray<NSString *> *labels = @[@"B", @"Y", @"Select", @"Start",
       @"↑", @"↓", @"←", @"→", @"A", @"X", @"L", @"R"];
   self.touchButtons = [NSMutableArray arrayWithCapacity:12];
@@ -242,8 +252,11 @@ static NSString *SMWFormatTimeTrialFrames(uint32_t frames) {
     [self.timeTrialButton.topAnchor constraintEqualToAnchor:self.openRomButton.bottomAnchor constant:10],
     [self.timeTrialLabel.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
     [self.timeTrialLabel.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:48],
-    [self.timeTrialLabel.widthAnchor constraintGreaterThanOrEqualToConstant:220],
-    [self.timeTrialLabel.heightAnchor constraintEqualToConstant:28]
+    [self.timeTrialLabel.widthAnchor constraintGreaterThanOrEqualToConstant:340],
+    [self.timeTrialLabel.heightAnchor constraintEqualToConstant:28],
+    [self.timeTrialReplayButton.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+    [self.timeTrialReplayButton.topAnchor constraintEqualToAnchor:self.timeTrialLabel.bottomAnchor constant:2],
+    [self.timeTrialReplayButton.heightAnchor constraintEqualToConstant:28]
   ]];
 
   [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(controllerDidConnect:)
@@ -381,8 +394,23 @@ static NSString *SMWFormatTimeTrialFrames(uint32_t frames) {
   }
   NSString *elapsedText = (running || finished) ? SMWFormatTimeTrialFrames(elapsed) : @"--:--.--";
   NSString *bestText = best ? SMWFormatTimeTrialFrames(best) : @"--:--.--";
-  self.timeTrialLabel.text = [NSString stringWithFormat:@"TIME %@   BEST %@", elapsedText, bestText];
+  int32_t dx1 = 0, dy1 = 0, dx2 = 0, dy2 = 0;
+  BOOL hasGhost = smw_ios_game_time_trial_ghost_delta(&dx1, &dy1, &dx2, &dy2) != 0;
+  NSString *ghostText = hasGhost
+      ? [NSString stringWithFormat:@"GHOST ΔX %ld ΔY %ld", (long)dx1, (long)dy1]
+      : @"GHOST --";
+  NSString *replayText = smw_ios_game_time_trial_replay_playing() ? @"   REPLAY" : @"";
+  self.timeTrialLabel.text = [NSString stringWithFormat:@"TIME %@   BEST %@   %@%@", elapsedText, bestText, ghostText, replayText];
   self.timeTrialLabel.hidden = NO;
+  self.timeTrialReplayButton.hidden = !smw_ios_game_time_trial_replay_available();
+}
+
+- (void)playBestTimeTrialReplay {
+  if (!smw_ios_game_time_trial_replay_start()) {
+    self.timeTrialLabel.text = @"Replay unavailable here. Arm it before entering the level.";
+    return;
+  }
+  self.timeTrialLabel.text = @"BEST REPLAY ARMED";
 }
 
 - (void)chooseROM {
