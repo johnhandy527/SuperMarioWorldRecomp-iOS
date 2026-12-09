@@ -144,7 +144,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     # Build the actual UIKit application bundle in the same Xcode project as
     # the native game archive. The desktop executable path below is unchanged.
     enable_language(OBJC)
+    enable_language(Swift)
     add_executable(SMWRecompIOS MACOSX_BUNDLE
+        ios/App/SMWOfficialRecordApple.swift
         ios/App/main.m
         ios/App/SMWAppDelegate.m
         ios/App/SMWGameViewController.m
@@ -175,6 +177,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     set_target_properties(SMWRecompIOS PROPERTIES
         MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/ios/Info.plist"
         XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "com.example.smwrecomp.ios"
+        XCODE_ATTRIBUTE_SWIFT_VERSION "5.0"
         XCODE_ATTRIBUTE_PRODUCT_NAME "Super Mario World Recomp"
         XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2"
         XCODE_ATTRIBUTE_SUPPORTS_MACCATALYST "NO"
