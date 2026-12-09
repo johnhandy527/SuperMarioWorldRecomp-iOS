@@ -17,6 +17,9 @@
 @property(nonatomic, strong) CADisplayLink *displayLink;
 @property(nonatomic, strong) UILabel *statusLabel;
 @property(nonatomic, strong) UIButton *openRomButton;
+@property(nonatomic, strong) UIButton *timeTrialButton;
+@property(nonatomic, strong) UILabel *timeTrialLabel;
+@property(nonatomic) BOOL timeTrialEnabled;
 @property(nonatomic, strong) AVAudioEngine *audioEngine;
 @property(nonatomic, strong) AVAudioSourceNode *audioSource;
 @property(nonatomic, strong) NSMutableArray<UIButton *> *touchButtons;
