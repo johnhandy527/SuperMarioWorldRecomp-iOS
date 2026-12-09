@@ -385,7 +385,8 @@ static NSString *SMWFormatTimeTrialFrames(uint32_t frames) {
   self.timeTrialLabel.hidden = NO;
 }
 
-- (void)chooseROM {  UIDocumentPickerViewController *picker =
+- (void)chooseROM {
+  UIDocumentPickerViewController *picker =
       [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeData]
       asCopy:YES];
   picker.delegate = self;
