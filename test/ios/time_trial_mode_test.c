@@ -18,9 +18,13 @@ static void frame(uint32_t tick, unsigned mode, uint8_t goal, uint8_t keyhole,
 
 int main(void) {
   (void)mkdir(test_save_root, 0755);
-  char best_path[256];
+  char best_path[256], replay_path[256];
+  char reload_replay_path[256];
   (void)snprintf(best_path, sizeof(best_path), "%s/time-trial-best-v1.dat", test_save_root);
+  (void)snprintf(replay_path, sizeof(replay_path),
+      "%s/time-trial-replay-v1-29-1.dat", test_save_root);
   (void)unlink(best_path);
+  (void)unlink(replay_path);
   (void)unlink("/tmp/smw-time-trial-test/time-trial-best-v1.dat.tmp");
 
   SmwTimeTrialSetEnabled(false);
@@ -61,11 +65,18 @@ int main(void) {
   (void)mkdir(reload_root, 0755);
   char reload_path[256];
   (void)snprintf(reload_path, sizeof(reload_path), "%s/time-trial-best-v1.dat", reload_root);
+  (void)snprintf(reload_replay_path, sizeof(reload_replay_path),
+      "%s/time-trial-replay-v1-29-1.dat", reload_root);
   (void)unlink(reload_path);
+  (void)unlink(reload_replay_path);
   assert(rename(best_path, reload_path) == 0);
-  test_save_root = reload_root;
+  assert(rename(replay_path, reload_replay_path) == 0);
   SmwTimeTrialSetEnabled(false);
+  test_save_root = reload_root;
   SmwTimeTrialSetEnabled(true);
+  assert(SmwTimeTrialReplayAvailable(0x29, 1));
+  assert(SmwTimeTrialGhostPosition(2, &ghost_x, &ghost_y, NULL, NULL));
+  assert(ghost_x == 110 && ghost_y == 205);
   frame(200, 0x14, 0, 0, 0x29, 1);
   assert(SmwTimeTrialBestFrames() == 61);
   frame(249, 0x14, 1, 0, 0x29, 1);
