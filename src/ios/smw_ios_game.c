@@ -195,11 +195,11 @@ int smw_ios_game_time_trial_status(uint32_t *elapsed_frames,
 }
 
 int smw_ios_game_time_trial_replay_available(void) {
-  return SmwTimeTrialReplayAvailable() ? 1 : 0;
+  return SmwTimeTrialReplayAvailable(g_ram[0x13bf], SmwCoopPlayerCount() > 1 ? 2u : 1u) ? 1 : 0;
 }
 
 int smw_ios_game_time_trial_replay_start(void) {
-  return SmwTimeTrialReplayStart() ? 1 : 0;
+  return SmwTimeTrialReplayStart(g_ram[0x13bf], SmwCoopPlayerCount() > 1 ? 2u : 1u) ? 1 : 0;
 }
 
 int smw_ios_game_time_trial_replay_playing(void) {
@@ -258,7 +258,8 @@ static int smw_ios_run_frame(void *opaque, uint32_t player1, uint32_t player2) {
 #endif
 
   uint16_t replay_player1 = 0, replay_player2 = 0;
-  if (SmwTimeTrialReplayNext(&replay_player1, &replay_player2)) {
+  if (g_ram[0x100] == 0x14 && SmwTimeTrialReplayNext(g_ram[0x13bf],
+          SmwCoopPlayerCount() > 1 ? 2u : 1u, &replay_player1, &replay_player2)) {
     player1 = replay_player1;
     player2 = replay_player2;
   }
