@@ -34,6 +34,8 @@ int smw_ios_game_time_trial_status(uint32_t *elapsed_frames,
 int smw_ios_game_time_trial_replay_available(void);
 int smw_ios_game_time_trial_replay_start(void);
 int smw_ios_game_time_trial_replay_playing(void);
+int smw_ios_game_time_trial_staff_ghost_arm(void);
+int smw_ios_game_time_trial_staff_ghost_available(void);
 int smw_ios_game_time_trial_ghost_delta(int32_t *dx1, int32_t *dy1,
     int32_t *dx2, int32_t *dy2);
 /* Framework SDL/native app entry: returns NULL until ROM configuration. */
