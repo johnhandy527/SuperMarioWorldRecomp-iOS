@@ -1,0 +1,30 @@
+#pragma once
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* Optional, frame-counted level time trial. Times are measured in admitted
+ * simulation frames, never wall-clock time, so rollback replay is repeatable. */
+void SmwTimeTrialSetEnabled(bool enabled);
+bool SmwTimeTrialEnabled(void);
+void SmwTimeTrialResetRun(void);
+void SmwTimeTrialBeginFrame(uint32_t frame, unsigned game_mode, bool paused,
+    uint8_t goal_timer, uint8_t keyhole_timer, uint8_t level_id,
+    unsigned players);
+void SmwTimeTrialEndFrame(void);
+bool SmwTimeTrialRunning(void);
+bool SmwTimeTrialFinished(void);
+uint32_t SmwTimeTrialElapsedFrames(void);
+uint32_t SmwTimeTrialBestFrames(void);
+uint8_t SmwTimeTrialLevel(void);
+unsigned SmwTimeTrialPlayers(void);
+void SmwTimeTrialFormatFrames(uint32_t frames, char out[10]);
+
+#ifdef __cplusplus
+}
+#endif
