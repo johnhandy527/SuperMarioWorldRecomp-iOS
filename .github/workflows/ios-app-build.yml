@@ -70,6 +70,7 @@ jobs:
             -destination "generic/platform=iOS" \
             -archivePath "$RUNNER_TEMP/SMWRecompIOS.xcarchive" \
             CODE_SIGNING_ALLOWED=NO \
+            SKIP_INSTALL=NO \
             archive
       - name: Validate app bundle and create unsigned IPA container
         run: |
