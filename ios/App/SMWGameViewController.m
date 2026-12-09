@@ -21,6 +21,8 @@
 @property(nonatomic, strong) UILabel *timeTrialLabel;
 @property(nonatomic, strong) UIButton *timeTrialReplayButton;
 @property(nonatomic, strong) UIButton *staffGhostRecordButton;
+@property(nonatomic, strong) UIButton *staffGhostSelectButton;
+@property(nonatomic) BOOL staffGhostSelected;
 @property(nonatomic) BOOL timeTrialEnabled;
 @property(nonatomic, strong) AVAudioEngine *audioEngine;
 @property(nonatomic, strong) AVAudioSourceNode *audioSource;
@@ -215,6 +217,15 @@ static NSString *SMWFormatTimeTrialFrames(uint32_t frames) {
                         forControlEvents:UIControlEventTouchUpInside];
   [self.view addSubview:self.staffGhostRecordButton];
 
+  self.staffGhostSelectButton = [UIButton buttonWithType:UIButtonTypeSystem];
+  [self.staffGhostSelectButton setTitle:@"SHOW STAFF GHOST" forState:UIControlStateNormal];
+  self.staffGhostSelectButton.titleLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleCaption1];
+  self.staffGhostSelectButton.translatesAutoresizingMaskIntoConstraints = NO;
+  self.staffGhostSelectButton.hidden = YES;
+  [self.staffGhostSelectButton addTarget:self action:@selector(toggleStaffGhostSelection)
+                        forControlEvents:UIControlEventTouchUpInside];
+  [self.view addSubview:self.staffGhostSelectButton];
+
   NSArray<NSString *> *labels = @[@"B", @"Y", @"Select", @"Start",
       @"↑", @"↓", @"←", @"→", @"A", @"X", @"L", @"R"];
   self.touchButtons = [NSMutableArray arrayWithCapacity:12];
@@ -269,7 +280,10 @@ static NSString *SMWFormatTimeTrialFrames(uint32_t frames) {
     [self.timeTrialReplayButton.heightAnchor constraintEqualToConstant:28],
     [self.staffGhostRecordButton.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
     [self.staffGhostRecordButton.topAnchor constraintEqualToAnchor:self.timeTrialReplayButton.bottomAnchor constant:2],
-    [self.staffGhostRecordButton.heightAnchor constraintEqualToConstant:28]
+    [self.staffGhostRecordButton.heightAnchor constraintEqualToConstant:28],
+    [self.staffGhostSelectButton.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+    [self.staffGhostSelectButton.topAnchor constraintEqualToAnchor:self.staffGhostRecordButton.bottomAnchor constant:0],
+    [self.staffGhostSelectButton.heightAnchor constraintEqualToConstant:28]
   ]];
 
   [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(controllerDidConnect:)
@@ -398,6 +412,13 @@ static NSString *SMWFormatTimeTrialFrames(uint32_t frames) {
   smw_ios_game_set_time_trial_enabled(self.timeTrialEnabled ? 1 : 0);
 }
 
+- (void)toggleStaffGhostSelection {
+  self.staffGhostSelected = !self.staffGhostSelected;
+  smw_ios_game_time_trial_select_staff_ghost(self.staffGhostSelected ? 1 : 0);
+  [self.staffGhostSelectButton setTitle:(self.staffGhostSelected ? @"SHOW PERSONAL-BEST GHOST" : @"SHOW STAFF GHOST")
+                               forState:UIControlStateNormal];
+}
+
 - (void)recordInHouseStaffGhost {
   if (smw_ios_game_time_trial_staff_ghost_arm()) {
     [self.staffGhostRecordButton setTitle:@"STAFF GHOST ARMED — COMPLETE A RUN"
@@ -413,6 +434,7 @@ static NSString *SMWFormatTimeTrialFrames(uint32_t frames) {
     self.timeTrialLabel.hidden = YES;
     self.timeTrialReplayButton.hidden = YES;
     self.staffGhostRecordButton.hidden = YES;
+    self.staffGhostSelectButton.hidden = YES;
     return;
   }
   NSString *elapsedText = (running || finished) ? SMWFormatTimeTrialFrames(elapsed) : @"--:--.--";
@@ -424,13 +446,20 @@ static NSString *SMWFormatTimeTrialFrames(uint32_t frames) {
         ? [NSString stringWithFormat:@"GHOST ΔX %ld ΔY %ld", (long)dx1, (long)dy1]
         : @"GHOST READY");
   NSString *replayText = smw_ios_game_time_trial_replay_playing() ? @"   REPLAY" : @"";
-  self.timeTrialLabel.text = [NSString stringWithFormat:@"TIME %@   BEST %@   %@%@", elapsedText, bestText, ghostText, replayText];
+  self.timeTrialLabel.text = [NSString stringWithFormat:@"TIME %@   BEST %@   %@ %@%@", elapsedText, bestText, (self.staffGhostSelected ? @"STAFF" : @"BEST"), ghostText, replayText];
   self.timeTrialLabel.hidden = NO;
   BOOL replayAvailable = smw_ios_game_time_trial_replay_available() != 0;
   self.timeTrialReplayButton.hidden = !replayAvailable;
   self.timeTrialReplayButton.enabled = replayAvailable && !running;
   BOOL hasStaffGhost = smw_ios_game_time_trial_staff_ghost_available() != 0;
   self.staffGhostRecordButton.hidden = running;
+  self.staffGhostSelectButton.hidden = !hasStaffGhost;
+  if (!hasStaffGhost && self.staffGhostSelected) {
+    self.staffGhostSelected = NO;
+    smw_ios_game_time_trial_select_staff_ghost(0);
+  }
+  [self.staffGhostSelectButton setTitle:(self.staffGhostSelected
+      ? @"SHOW PERSONAL-BEST GHOST" : @"SHOW STAFF GHOST") forState:UIControlStateNormal];
   if (!self.staffGhostRecordButton.enabled && hasStaffGhost) {
     [self.staffGhostRecordButton setTitle:@"IN-HOUSE STAFF GHOST SAVED"
                                  forState:UIControlStateNormal];
