@@ -49,6 +49,16 @@ Time Trial and its local replay recorder are disabled automatically when an
 online netplay session starts so speculative rollback frames cannot create a
 false personal best.
 
+
+Official Nintendo records are a separate, signed-import category; they are not
+created from in-house staff runs or personal bests. The SOF1 package importer
+validates bounds, level/roster metadata, payload integrity and a trusted
+publisher signature before persisting a record. It intentionally fails closed
+until a rights-authorized publisher supplies records and the app installs that
+publisher's authenticated Ed25519 trust key. See
+`docs/OFFICIAL_TIME_TRIAL_RECORDS.md` for the package contract. No Nintendo
+record or Nintendo trust key is bundled with this project.
+
 ## Acknowledgements
 
 This port did not start from scratch. It stands on prior
