@@ -461,7 +461,12 @@ static NSString *SMWFormatTimeTrialFrames(uint32_t frames) {
   [self.staffGhostSelectButton setTitle:(self.staffGhostSelected
       ? @"SHOW PERSONAL-BEST GHOST" : @"SHOW STAFF GHOST") forState:UIControlStateNormal];
   if (!self.staffGhostRecordButton.enabled && hasStaffGhost) {
+    self.staffGhostRecordButton.enabled = YES;
     [self.staffGhostRecordButton setTitle:@"IN-HOUSE STAFF GHOST SAVED"
+                                 forState:UIControlStateNormal];
+  } else if (!self.staffGhostRecordButton.enabled && !running) {
+    self.staffGhostRecordButton.enabled = YES;
+    [self.staffGhostRecordButton setTitle:@"RECORD IN-HOUSE STAFF GHOST"
                                  forState:UIControlStateNormal];
   } else if (self.staffGhostRecordButton.enabled) {
     [self.staffGhostRecordButton setTitle:(hasStaffGhost
