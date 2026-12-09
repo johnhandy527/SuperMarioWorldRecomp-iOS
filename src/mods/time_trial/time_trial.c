@@ -56,6 +56,12 @@ static bool s_recording_failed;
 static size_t s_playback_index;
 static bool s_playback;
 static bool s_replay_session;
+static bool s_staff_recording_armed;
+static SmwTimeTrialReplaySample *s_staff_ghost;
+static size_t s_staff_ghost_count;
+static uint8_t s_staff_ghost_level, s_staff_ghost_players;
+static bool s_staff_ghost_loaded;
+static char s_staff_ghost_root[512];
 
 static bool s_enabled;
 static char s_loaded_root[512];
@@ -131,6 +137,83 @@ static bool replay_path(char *out, size_t capacity, uint8_t level,
   int n = snprintf(out, capacity, "%s/time-trial-replay-v1-%02x-%u.dat%s",
       root, level, players, suffix ? suffix : "");
   return n > 0 && (size_t)n < capacity;
+}
+
+static bool staff_replay_path(char *out, size_t capacity, uint8_t level,
+                              uint8_t players, const char *suffix) {
+  const char *root = RtlSaveRoot();
+  if (!root || !*root) return false;
+  int n = snprintf(out, capacity,
+      "%s/time-trial-staff-v1-%02x-%u.dat%s", root, level, players,
+      suffix ? suffix : "");
+  return n > 0 && (size_t)n < capacity;
+}
+
+static bool save_staff_replay(void) {
+  if (!s_recording_count || !s_recording || s_recording_failed) return false;
+  char path[1024], temporary[1032];
+  if (!staff_replay_path(path, sizeof(path), s_run.level, s_run.players, "")) return false;
+  if (snprintf(temporary, sizeof(temporary), "%s.tmp", path) >=
+      (int)sizeof(temporary)) return false;
+  SmwTimeTrialReplayHeader header = {
+    SMW_TIME_TRIAL_REPLAY_MAGIC, SMW_TIME_TRIAL_REPLAY_VERSION,
+    s_run.level, s_run.players, (uint32_t)s_recording_count,
+    replay_checksum(s_recording, s_recording_count)
+  };
+  FILE *file = fopen(temporary, "wb");
+  if (!file) return false;
+  bool ok = fwrite(&header, sizeof(header), 1, file) == 1 &&
+      fwrite(s_recording, sizeof(*s_recording), s_recording_count, file) ==
+          s_recording_count;
+  if (fflush(file) != 0) ok = false;
+  if (fclose(file) != 0) ok = false;
+  if (!ok || rename(temporary, path) != 0) {
+    remove(temporary);
+    return false;
+  }
+  s_staff_ghost_loaded = false;
+  return true;
+}
+
+static void load_staff_ghost(uint8_t level, uint8_t players) {
+  const char *root = RtlSaveRoot();
+  if (!root || !*root) return;
+  if (s_staff_ghost_loaded && s_staff_ghost_level == level &&
+      s_staff_ghost_players == players && strcmp(s_staff_ghost_root, root) == 0) return;
+  free(s_staff_ghost);
+  s_staff_ghost = NULL;
+  s_staff_ghost_count = 0;
+  s_staff_ghost_loaded = false;
+  if (snprintf(s_staff_ghost_root, sizeof(s_staff_ghost_root), "%s", root) >=
+      (int)sizeof(s_staff_ghost_root)) {
+    s_staff_ghost_root[0] = '\\0';
+    return;
+  }
+  s_staff_ghost_loaded = true;
+  s_staff_ghost_level = level;
+  s_staff_ghost_players = players;
+  char path[1024];
+  if (!staff_replay_path(path, sizeof(path), level, players, NULL)) return;
+  FILE *file = fopen(path, "rb");
+  if (!file) return;
+  SmwTimeTrialReplayHeader header;
+  bool valid = fread(&header, sizeof(header), 1, file) == 1 &&
+      header.magic == SMW_TIME_TRIAL_REPLAY_MAGIC &&
+      header.version == SMW_TIME_TRIAL_REPLAY_VERSION &&
+      header.level == level && header.players == players &&
+      header.count > 0 && header.count <= SMW_TIME_TRIAL_REPLAY_MAX_FRAMES;
+  SmwTimeTrialReplaySample *samples = valid ?
+      (SmwTimeTrialReplaySample *)malloc((size_t)header.count * sizeof(*samples)) : NULL;
+  if (!samples) valid = false;
+  if (valid) {
+    valid = fread(samples, sizeof(*samples), header.count, file) == header.count &&
+        fgetc(file) == EOF &&
+        replay_checksum(samples, header.count) == header.checksum;
+  }
+  fclose(file);
+  if (!valid) { free(samples); return; }
+  s_staff_ghost = samples;
+  s_staff_ghost_count = header.count;
 }
 
 static void clear_recording(void) {
@@ -310,6 +393,10 @@ void SmwTimeTrialEndFrame(void) {
   }
   s_run.pending_commit = false;
 
+  if (s_staff_recording_armed) {
+    if (save_staff_replay()) s_staff_recording_armed = false;
+  }
+
   unsigned player_index = s_run.players == 2 ? 1u : 0u;
   uint32_t elapsed = SmwTimeTrialElapsedFrames();
   uint32_t *best = &s_best[s_run.level][player_index];
@@ -412,6 +499,34 @@ bool SmwTimeTrialReplayNext(uint8_t level, unsigned players,
 }
 
 bool SmwTimeTrialReplayPlaying(void) { return s_playback; }
+
+bool SmwTimeTrialStaffGhostArm(void) {
+  if (!s_enabled || s_run.started) return false;
+  s_recording_count = 0;
+  s_recording_failed = false;
+  s_staff_recording_armed = true;
+  return true;
+}
+
+bool SmwTimeTrialStaffGhostAvailable(uint8_t level, unsigned players) {
+  load_staff_ghost(level, players == 2 ? 2 : 1);
+  return s_staff_ghost_count != 0;
+}
+
+bool SmwTimeTrialStaffGhostPosition(uint8_t level, unsigned players,
+    uint32_t elapsed_frame, int32_t *x1, int32_t *y1, int32_t *x2, int32_t *y2) {
+  uint8_t roster = players == 2 ? 2 : 1;
+  load_staff_ghost(level, roster);
+  if (!s_staff_ghost_count) return false;
+  size_t index = elapsed_frame ? (size_t)(elapsed_frame - 1u) : 0u;
+  if (index >= s_staff_ghost_count) index = s_staff_ghost_count - 1u;
+  const SmwTimeTrialReplaySample *sample = &s_staff_ghost[index];
+  if (x1) *x1 = sample->x1;
+  if (y1) *y1 = sample->y1;
+  if (x2) *x2 = sample->x2;
+  if (y2) *y2 = sample->y2;
+  return true;
+}
 
 bool SmwTimeTrialGhostPosition(uint32_t elapsed_frame, int32_t *x1,
     int32_t *y1, int32_t *x2, int32_t *y2) {
