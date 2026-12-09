@@ -59,6 +59,16 @@ int main(void) {
   assert(replay_p1 == 0x005 && replay_p2 == 0x006);
   assert(!SmwTimeTrialReplayNext(0x29, 1, &replay_p1, &replay_p2));
   SmwTimeTrialResetRun();
+  /* Arming from the overworld carries into level start and resumes after the
+   * transition frame that the live game has already consumed. */
+  assert(SmwTimeTrialReplayStart(0x29, 1));
+  frame(180, 0x14, 0, 0, 0x29, 1);
+  assert(SmwTimeTrialReplayNext(0x29, 1, &replay_p1, &replay_p2));
+  assert(replay_p1 == 0x003 && replay_p2 == 0x004);
+  assert(SmwTimeTrialReplayNext(0x29, 1, &replay_p1, &replay_p2));
+  assert(replay_p1 == 0x005 && replay_p2 == 0x006);
+  assert(!SmwTimeTrialReplayNext(0x29, 1, &replay_p1, &replay_p2));
+  SmwTimeTrialResetRun();
 
   /* Reload the saved file from a fresh save namespace to exercise disk persistence. */
   const char *reload_root = "/tmp/smw-time-trial-reload";
