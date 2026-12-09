@@ -140,10 +140,10 @@ static void smw_ios_raster_pass(uint32_t frame) {
     g_rtl_game_info->draw_ppu_frame();
 }
 
-static uint16_t smw_ios_position_word(const uint8_t *bytes, uint16_t address) {
+static uint16_t smw_ios_position_word(const CoopGuestPlayer *player, uint16_t address) {
   uint8_t lo = 0, hi = 0;
-  (void)coop_guest_peek((const CoopGuestPlayer *)bytes, address, &lo);
-  (void)coop_guest_peek((const CoopGuestPlayer *)bytes, (uint16_t)(address + 1u), &hi);
+  (void)coop_guest_peek(player, address, &lo);
+  (void)coop_guest_peek(player, (uint16_t)(address + 1u), &hi);
   return (uint16_t)(lo | ((uint16_t)hi << 8));
 }
 
@@ -156,8 +156,8 @@ static void smw_ios_time_trial_positions(int32_t *x1, int32_t *y1,
   if (!machine) return;
   for (size_t i = 0; i < machine->actor_count; ++i) {
     const CoopActor *actor = &machine->actors[i];
-    int32_t x = smw_ios_position_word(actor->guest.bytes, 0x00d1);
-    int32_t y = smw_ios_position_word(actor->guest.bytes, 0x00d3);
+    int32_t x = smw_ios_position_word(&actor->guest, 0x00d1);
+    int32_t y = smw_ios_position_word(&actor->guest, 0x00d3);
     if (actor->input_seat == 0) { *x1 = x; *y1 = y; }
     else if (actor->input_seat == 1) { *x2 = x; *y2 = y; }
   }
