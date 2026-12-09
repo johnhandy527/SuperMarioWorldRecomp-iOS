@@ -101,10 +101,23 @@ int main(void) {
   /* Two-player cooperative times have their own personal-best slot. */
   SmwTimeTrialResetRun();
   frame(400, 0x14, 0, 0, 0x29, 2);
+  SmwTimeTrialReplayRecordFrame(0x101, 0x202, 1000, 2000, 3000, 4000);
   frame(459, 0x14, 1, 0, 0x29, 2);
+  SmwTimeTrialReplayRecordFrame(0x303, 0x404, 1010, 2010, 3010, 4010);
   SmwTimeTrialEndFrame();
   assert(SmwTimeTrialBestFrames() == 60);
   assert(SmwTimeTrialPlayers() == 2);
+  assert(SmwTimeTrialReplayAvailable(0x29, 2));
+  assert(SmwTimeTrialGhostPosition(2, &ghost_x, &ghost_y, NULL, NULL));
+  assert(ghost_x == 1010 && ghost_y == 2010);
+  SmwTimeTrialResetRun();
+  assert(SmwTimeTrialReplayStart(0x29, 2));
+  assert(SmwTimeTrialReplayNext(0x29, 2, &replay_p1, &replay_p2));
+  assert(replay_p1 == 0x101 && replay_p2 == 0x202);
+  assert(SmwTimeTrialReplayNext(0x29, 2, &replay_p1, &replay_p2));
+  assert(replay_p1 == 0x303 && replay_p2 == 0x404);
+  assert(!SmwTimeTrialReplayNext(0x29, 2, &replay_p1, &replay_p2));
+  SmwTimeTrialResetRun();
 
   /* A keyhole completes a run; abandoning a level does not. */
   SmwTimeTrialResetRun();
