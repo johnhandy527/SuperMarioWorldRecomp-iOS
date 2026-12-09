@@ -205,6 +205,15 @@ int smw_ios_game_time_trial_replay_playing(void) {
   return SmwTimeTrialReplayPlaying() ? 1 : 0;
 }
 
+int smw_ios_game_time_trial_staff_ghost_arm(void) {
+  return SmwTimeTrialStaffGhostArm() ? 1 : 0;
+}
+
+int smw_ios_game_time_trial_staff_ghost_available(void) {
+  return SmwTimeTrialStaffGhostAvailable(g_ram[0x13bf],
+      SmwCoopPlayerCount() > 1 ? 2u : 1u) ? 1 : 0;
+}
+
 int smw_ios_game_time_trial_ghost_delta(int32_t *dx1, int32_t *dy1,
     int32_t *dx2, int32_t *dy2) {
   int32_t live_x1, live_y1, live_x2, live_y2;
@@ -280,8 +289,11 @@ static void smw_ios_present(void *opaque) {
     int32_t gx1 = 0, gy1 = 0, gx2 = 0, gy2 = 0;
     int ghost_count = 0;
     if (SmwTimeTrialEnabled() && g_ram[0x100] == 0x14 &&
-        SmwTimeTrialGhostPosition(SmwTimeTrialElapsedFrames(),
-            &gx1, &gy1, &gx2, &gy2)) {
+        (SmwTimeTrialStaffGhostPosition(g_ram[0x13bf],
+            SmwCoopPlayerCount() > 1 ? 2u : 1u,
+            SmwTimeTrialElapsedFrames(), &gx1, &gy1, &gx2, &gy2) ||
+         SmwTimeTrialGhostPosition(SmwTimeTrialElapsedFrames(),
+            &gx1, &gy1, &gx2, &gy2))) {
       int camera_x = (int)(uint16_t)(g_ram[0x1a] | ((uint16_t)g_ram[0x1b] << 8));
       int camera_y = (int)(uint16_t)(g_ram[0x1c] | ((uint16_t)g_ram[0x1d] << 8));
       ghost_count = SmwCoopPlayerCount() > 1 ? 2 : 1;
