@@ -34,8 +34,10 @@ stored per translevel and player count in the active save namespace. A
 personal-best run also stores its frame-by-frame controller inputs and both
 players' positions. From the overworld, **Play Best Replay (Next Run)** arms the
 recording for the next entry into that same level and roster; playback feeds
-the recorded inputs back through the game simulation. During a live run, the
-HUD reports the positional difference from the saved ghost. Replay files
+the recorded inputs back through the game simulation. During a live run, a
+translucent pixel-art ghost character follows the saved best-run position in
+the game view (cyan for P1 and magenta for P2 in co-op), while the HUD reports
+the positional difference from the saved ghost. Replay files
 include a checksum and are replaced atomically with a new best. A replay is
 available only for runs recorded after this feature is installed.
 Time Trial and its local replay recorder are disabled automatically when an
