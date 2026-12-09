@@ -28,7 +28,7 @@ void SmwTimeTrialFormatFrames(uint32_t frames, char out[10]);
 /* Best-run replay: frame inputs plus deterministic player-position ghost data. */
 void SmwTimeTrialReplayRecordFrame(uint16_t player1, uint16_t player2,
     int32_t x1, int32_t y1, int32_t x2, int32_t y2);
-bool SmwTimeTrialReplayAvailable(void);
+bool SmwTimeTrialReplayAvailable(uint8_t level, unsigned players);
 bool SmwTimeTrialReplayStart(uint8_t level, unsigned players);
 bool SmwTimeTrialReplayNext(uint8_t level, unsigned players,
     uint16_t *player1, uint16_t *player2);
