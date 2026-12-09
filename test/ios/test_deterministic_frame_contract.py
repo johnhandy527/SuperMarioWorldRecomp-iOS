@@ -12,7 +12,7 @@ class IOSFrameClockContractTests(unittest.TestCase):
     def test_live_and_rollback_share_the_same_raster_boundary(self):
         source = GAME.read_text(encoding="utf-8")
         self.assertIn("uint32_t simulation_tick;", source)
-        self.assertRegex(source, r"static void smw_ios_complete_raster_frame\\(uint32_t frame,\\s*uint16_t player1,\\s*uint16_t player2\\)")
+        self.assertRegex(source, r"static void smw_ios_complete_raster_frame\(uint32_t frame,\s*uint16_t player1,\s*uint16_t player2\)")
         self.assertIn("smw_game_runtime_begin_sim_frame(frame);", source)
         self.assertIn("smw_game_runtime_end_sim_frame(NULL, frame);", source)
         self.assertIn("smw_game_runtime_after_frame();", source)
