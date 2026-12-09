@@ -11,8 +11,9 @@ void RtlEnsureSaveDir(void) { (void)mkdir(root, 0755); }
 
 static bool reject_all(const uint8_t key_id[32],
     const SmwOfficialRecordPackageHeader *header,
-    const SmwOfficialRecordSample *samples, size_t count, void *context) {
-  (void)key_id; (void)header; (void)samples; (void)count; (void)context;
+    const uint8_t signature[64], const SmwOfficialRecordSample *samples,
+    size_t count, void *context) {
+  (void)key_id; (void)header; (void)signature; (void)samples; (void)count; (void)context;
   return false;
 }
 
