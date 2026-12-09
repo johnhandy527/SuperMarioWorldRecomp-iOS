@@ -20,6 +20,15 @@ jobs:
         run: |
           git submodule update --init snesrecomp recomp-ui
           git -C snesrecomp submodule update --init external/shared-cores/recomp-mod-core
+      - name: Test Time Trial best replay and ghost persistence
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror \
+            -Isrc -Isnesrecomp/runner/src \
+            src/mods/time_trial/time_trial.c \
+            test/ios/time_trial_mode_test.c \
+            -o "$RUNNER_TEMP/time-trial-mode-test"
+          "$RUNNER_TEMP/time-trial-mode-test"
+          python test/ios/test_time_trial_contract.py -v
       - name: Install portable worker dependency
         run: |
           sudo apt-get update -qq
