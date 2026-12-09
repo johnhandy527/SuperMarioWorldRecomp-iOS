@@ -51,6 +51,22 @@ class TimeTrialIntegrationContract(unittest.TestCase):
         self.assertIn("PLAY BEST REPLAY", host)
         self.assertIn("GHOST ΔX", host)
 
+    def test_in_house_staff_ghosts_are_recorded_from_real_runs_and_selectable(self):
+        source = (ROOT / "src/mods/time_trial/time_trial.c").read_text()
+        self.assertIn("SmwTimeTrialStaffGhostArm", source)
+        self.assertIn("save_staff_replay", source)
+        self.assertIn("time-trial-staff-v1-", source)
+        self.assertIn("replay_checksum(samples, header.count)", source)
+        self.assertIn("SmwTimeTrialStaffGhostPosition", source)
+        ios = (ROOT / "src/ios/smw_ios_game.c").read_text()
+        self.assertIn("SmwTimeTrialStaffGhostPosition", ios)
+        self.assertIn("smw_ios_game_time_trial_select_staff_ghost", ios)
+        host = (ROOT / "ios/App/SMWGameViewController.m").read_text()
+        self.assertIn("RECORD IN-HOUSE STAFF GHOST", host)
+        self.assertIn("SHOW STAFF GHOST", host)
+        renderer = (ROOT / "ios/Renderer/SMWMetalRenderer.m").read_text()
+        self.assertIn("s_staff_ghost_style", renderer)
+
     def test_saved_ghost_positions_render_as_translucent_characters(self):
         renderer = (ROOT / "ios/Renderer/SMWMetalRenderer.m").read_text()
         renderer_header = (ROOT / "ios/Renderer/SMWMetalRenderer.h").read_text()
