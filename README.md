@@ -24,6 +24,16 @@ and a separate build directory. Its CFG is assembled in the build tree and its
 committed IPS is applied only to the in-memory cartridge. Its existing
 widescreen limitation remains; this source migration does not qualify that mode.
 
+## iPadOS Time Trial
+
+Before choosing a ROM, enable **Time Trial** on the native iPadOS start screen.
+The timer starts on the first active level frame and stops when a goal tape or
+keyhole exit begins. It is measured from deterministic simulation frames, not
+wall-clock time, and shows the current run beside the local best. Best times are
+stored per translevel and player count in the active save namespace. Time Trial
+is a local mode; it is disabled automatically when an online netplay session
+starts so speculative rollback frames cannot create a false personal best.
+
 ## Acknowledgements
 
 This port did not start from scratch. It stands on prior
