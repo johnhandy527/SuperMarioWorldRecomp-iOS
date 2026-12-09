@@ -70,7 +70,7 @@ static void smw_ios_rollback_frame(uint32_t input_word, uint32_t tick) {
    * audio; tick is the driver's authoritative frame identity. */
   bool was_drawing = PpuSetPixelsRequested(false);
   (void)snesrecomp_host_engine_run_frame(input_word);
-  smw_ios_complete_raster_frame(tick);
+  smw_ios_raster_pass(tick);
   PpuSetPixelsRequested(was_drawing);
 }
 #endif
@@ -126,13 +126,17 @@ static int smw_ios_start(void *opaque) {
   return 0;
 }
 
-static void smw_ios_complete_raster_frame(uint32_t frame) {
-  /* draw_ppu_frame is the guest raster pass: SMW's H/V IRQ and HDMA work must
-   * run once per simulated frame even before the native surface is presented.
-   * Live and rollback paths share this exact frame boundary. */
+static void smw_ios_raster_pass(uint32_t frame) {
+  /* This pass mutates deterministic guest state and must run for both live
+   * simulation and rollback resimulation. Keep presentation/recorder/stream
+   * hooks out of the rollback path unless their state is snapshotted too. */
   smw_game_runtime_begin_sim_frame(frame);
   if (g_rtl_game_info && g_rtl_game_info->draw_ppu_frame)
     g_rtl_game_info->draw_ppu_frame();
+}
+
+static void smw_ios_complete_raster_frame(uint32_t frame) {
+  smw_ios_raster_pass(frame);
   smw_game_runtime_end_sim_frame(NULL, frame);
   smw_game_runtime_after_frame();
 }
