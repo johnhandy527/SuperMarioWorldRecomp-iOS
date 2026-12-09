@@ -13,6 +13,7 @@ static id<MTLTexture> s_texture;
 static int s_width, s_height;
 
 static int s_ghost_x[2], s_ghost_y[2], s_ghost_count;
+static int s_staff_ghost_style;
 static uint8_t *s_composited_pixels;
 static size_t s_composited_capacity;
 
@@ -23,6 +24,10 @@ static const uint16_t s_ghost_mask[32] = {
   0x1ff8,0x1ff8,0x1ff8,0x1ff8,0x1ff8,0x300c,0x300c,0x300c,
   0x300c,0x300c,0x300c,0x300c,0x300c,0x700e,0x700e,0x700e
 };
+
+void smw_ios_metal_renderer_set_staff_ghost_style(int is_staff) {
+  s_staff_ghost_style = is_staff != 0;
+}
 
 void smw_ios_metal_renderer_set_ghosts(int x1, int y1, int x2, int y2,
                                        int player_count) {
@@ -43,9 +48,9 @@ static const unsigned char *SMWCompositeGhosts(const unsigned char *pixels,
   }
   memcpy(s_composited_pixels, pixels, required);
   for (int player = 0; player < s_ghost_count; ++player) {
-    const unsigned char tint_b = player == 0 ? 255 : 220;
-    const unsigned char tint_g = player == 0 ? 235 : 110;
-    const unsigned char tint_r = player == 0 ? 105 : 255;
+    const unsigned char tint_b = s_staff_ghost_style ? 80 : (player == 0 ? 255 : 220);
+    const unsigned char tint_g = s_staff_ghost_style ? 210 : (player == 0 ? 235 : 110);
+    const unsigned char tint_r = s_staff_ghost_style ? 255 : (player == 0 ? 105 : 255);
     const unsigned alpha = 112;
     for (int sy = 0; sy < 32; ++sy) {
       int dy = s_ghost_y[player] + sy;
@@ -160,6 +165,6 @@ void smw_ios_metal_renderer_present(const unsigned char *pixels,
 void smw_ios_metal_renderer_shutdown(void) {
   s_texture = nil; s_pipeline = nil; s_queue = nil;
   s_layer = nil; s_device = nil; s_width = s_height = 0;
-  s_ghost_count = 0;
+  s_ghost_count = 0; s_staff_ghost_style = 0;
   free(s_composited_pixels); s_composited_pixels = NULL; s_composited_capacity = 0;
 }
