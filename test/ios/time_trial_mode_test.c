@@ -1,0 +1,97 @@
+#include "mods/time_trial/time_trial.h"
+
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+static const char *test_save_root = "/tmp/smw-time-trial-test";
+
+const char *RtlSaveRoot(void) { return test_save_root; }
+void RtlEnsureSaveDir(void) { (void)mkdir(test_save_root, 0755); }
+
+static void frame(uint32_t tick, unsigned mode, uint8_t goal, uint8_t keyhole,
+                  uint8_t level, unsigned players) {
+  SmwTimeTrialBeginFrame(tick, mode, false, goal, keyhole, level, players);
+}
+
+int main(void) {
+  (void)mkdir(test_save_root, 0755);
+  char best_path[256];
+  (void)snprintf(best_path, sizeof(best_path), "%s/time-trial-best-v1.dat", test_save_root);
+  (void)unlink(best_path);
+  (void)unlink("/tmp/smw-time-trial-test/time-trial-best-v1.dat.tmp");
+
+  SmwTimeTrialSetEnabled(false);
+  frame(10, 0x14, 0, 0, 0x29, 1);
+  assert(!SmwTimeTrialRunning());
+
+  SmwTimeTrialSetEnabled(true);
+  frame(100, 0x14, 0, 0, 0x29, 1);
+  assert(SmwTimeTrialRunning());
+  frame(159, 0x14, 0, 0, 0x29, 1);
+  assert(SmwTimeTrialElapsedFrames() == 60);
+  frame(160, 0x14, 1, 0, 0x29, 1);
+  assert(SmwTimeTrialFinished());
+  assert(SmwTimeTrialElapsedFrames() == 61);
+  SmwTimeTrialEndFrame();
+  assert(SmwTimeTrialBestFrames() == 61);
+
+  /* Bests survive a mode toggle and are stored separately by roster size. */
+  SmwTimeTrialSetEnabled(false);
+  SmwTimeTrialSetEnabled(true);
+  frame(200, 0x14, 0, 0, 0x29, 1);
+  assert(SmwTimeTrialBestFrames() == 61);
+  frame(249, 0x14, 1, 0, 0x29, 1);
+  SmwTimeTrialEndFrame();
+  assert(SmwTimeTrialBestFrames() == 50);
+
+  /* A corrected rollback frame retracts a predicted finish before committing. */
+  SmwTimeTrialResetRun();
+  frame(300, 0x14, 0, 0, 0x29, 1);
+  frame(320, 0x14, 0, 0, 0x29, 1);
+  frame(321, 0x14, 1, 0, 0x29, 1);
+  assert(SmwTimeTrialFinished());
+  frame(320, 0x14, 0, 0, 0x29, 1);
+  assert(SmwTimeTrialRunning());
+  assert(SmwTimeTrialElapsedFrames() == 21);
+  frame(321, 0x14, 0, 0, 0x29, 1);
+  frame(330, 0x14, 1, 0, 0x29, 1);
+  assert(SmwTimeTrialElapsedFrames() == 31);
+  SmwTimeTrialEndFrame();
+  assert(SmwTimeTrialBestFrames() == 50);
+
+  /* Two-player cooperative times have their own personal-best slot. */
+  SmwTimeTrialResetRun();
+  frame(400, 0x14, 0, 0, 0x29, 2);
+  frame(459, 0x14, 1, 0, 0x29, 2);
+  SmwTimeTrialEndFrame();
+  assert(SmwTimeTrialBestFrames() == 60);
+  assert(SmwTimeTrialPlayers() == 2);
+
+  /* A keyhole completes a run; abandoning a level does not. */
+  SmwTimeTrialResetRun();
+  frame(500, 0x14, 0, 0, 0x2a, 1);
+  frame(509, 0x14, 0, 1, 0x2a, 1);
+  assert(SmwTimeTrialFinished());
+  assert(SmwTimeTrialElapsedFrames() == 10);
+  SmwTimeTrialEndFrame();
+
+  SmwTimeTrialResetRun();
+  frame(600, 0x14, 0, 0, 0x2b, 1);
+  frame(601, 0x0b, 0, 0, 0x2b, 1);
+  assert(!SmwTimeTrialRunning());
+  frame(700, 0x14, 0, 0, 0x2b, 1);
+  assert(SmwTimeTrialBestFrames() == 0);
+
+  char formatted[10];
+  SmwTimeTrialFormatFrames(60, formatted);
+  assert(strcmp(formatted, "00:01.00") == 0);
+  SmwTimeTrialFormatFrames(61, formatted);
+  assert(strcmp(formatted, "00:01.02") == 0);
+
+  SmwTimeTrialSetEnabled(false);
+  puts("Time Trial frame clock, rollback correction, best persistence, and formatting passed.");
+  return 0;
+}
