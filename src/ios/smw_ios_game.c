@@ -77,6 +77,7 @@ static void smw_ios_rollback_frame(uint32_t input_word, uint32_t tick) {
    * already suppressed audio and the live SNES renderer. */
   bool was_drawing = PpuSetPixelsRequested(false);
   (void)snesrecomp_host_engine_run_frame(input_word);
+  if (g_ppu) smw_falcon_presentation_prepare_ppu(g_ppu);
   if (g_rtl_game_info && g_rtl_game_info->draw_ppu_frame && g_ppu) {
     PpuBeginDrawing(g_ppu, (uint8_t *)g_smw_ios_stock_frame,
                     256u * sizeof(uint32_t), kPpuRenderFlags_NewRenderer);
