@@ -6,6 +6,8 @@ file(GLOB SMW_OVERRIDE_SOURCES CONFIGURE_DEPENDS overrides/*/*.c)
 set(SMW_TITLE_SOURCES
     src/main.c
     src/smw_game_runtime.c
+    src/mods/time_trial/time_trial.c
+    src/mods/time_trial/official_records.c
     src/ios/smw_ios_game.c
     src/smw_replay.c
     src/smw_00.c
@@ -177,7 +179,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
         XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2"
         XCODE_ATTRIBUTE_SUPPORTS_MACCATALYST "NO"
         XCODE_ATTRIBUTE_IPHONEOS_DEPLOYMENT_TARGET "14.0"
-        XCODE_ATTRIBUTE_GENERATE_INFOPLIST_FILE "NO")
+        XCODE_ATTRIBUTE_GENERATE_INFOPLIST_FILE "NO"
+        XCODE_ATTRIBUTE_SKIP_INSTALL "NO"
+        XCODE_ATTRIBUTE_INSTALL_PATH "$(LOCAL_APPS_DIR)")
 else()
     # Preserve the established desktop executable, SDL host, launcher,
     # content staging, and build-identity behavior without modification.

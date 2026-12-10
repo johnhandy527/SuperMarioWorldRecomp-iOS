@@ -17,6 +17,13 @@
 @property(nonatomic, strong) CADisplayLink *displayLink;
 @property(nonatomic, strong) UILabel *statusLabel;
 @property(nonatomic, strong) UIButton *openRomButton;
+@property(nonatomic, strong) UIButton *timeTrialButton;
+@property(nonatomic, strong) UILabel *timeTrialLabel;
+@property(nonatomic, strong) UIButton *timeTrialReplayButton;
+@property(nonatomic, strong) UIButton *staffGhostRecordButton;
+@property(nonatomic, strong) UIButton *staffGhostSelectButton;
+@property(nonatomic) BOOL staffGhostSelected;
+@property(nonatomic) BOOL timeTrialEnabled;
 @property(nonatomic, strong) AVAudioEngine *audioEngine;
 @property(nonatomic, strong) AVAudioSourceNode *audioSource;
 @property(nonatomic, strong) NSMutableArray<UIButton *> *touchButtons;
@@ -32,6 +39,17 @@
 @end
 
 static int16_t g_smwAudioScratch[8192 * 2];
+
+static NSString *SMWFormatTimeTrialFrames(uint32_t frames) {
+  uint64_t centiseconds = ((uint64_t)frames * 100u + 30u) / 60u;
+  uint64_t minutes = centiseconds / 6000u;
+  uint64_t seconds = (centiseconds / 100u) % 60u;
+  uint64_t fraction = centiseconds % 100u;
+  if (minutes > 99u) { minutes = 99u; seconds = 59u; fraction = 99u; }
+  return [NSString stringWithFormat:@"%02llu:%02llu.%02llu",
+      (unsigned long long)minutes, (unsigned long long)seconds,
+      (unsigned long long)fraction];
+}
 
 @implementation SMWGameViewController
 
@@ -161,6 +179,53 @@ static int16_t g_smwAudioScratch[8192 * 2];
   [self.openRomButton addTarget:self action:@selector(chooseROM) forControlEvents:UIControlEventTouchUpInside];
   [self.view addSubview:self.openRomButton];
 
+  self.timeTrialButton = [UIButton buttonWithType:UIButtonTypeSystem];
+  self.timeTrialEnabled = NO;
+  [self.timeTrialButton setTitle:@"Time Trial: OFF" forState:UIControlStateNormal];
+  self.timeTrialButton.titleLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];
+  self.timeTrialButton.translatesAutoresizingMaskIntoConstraints = NO;
+  [self.timeTrialButton addTarget:self action:@selector(toggleTimeTrialMode)
+                  forControlEvents:UIControlEventTouchUpInside];
+  [self.view addSubview:self.timeTrialButton];
+
+  self.timeTrialLabel = [UILabel new];
+  self.timeTrialLabel.textColor = UIColor.whiteColor;
+  self.timeTrialLabel.backgroundColor = [UIColor colorWithWhite:0 alpha:0.72];
+  self.timeTrialLabel.font = [UIFont monospacedDigitSystemFontOfSize:13 weight:UIFontWeightSemibold];
+  self.timeTrialLabel.textAlignment = NSTextAlignmentCenter;
+  self.timeTrialLabel.layer.cornerRadius = 6;
+  self.timeTrialLabel.layer.masksToBounds = YES;
+  self.timeTrialLabel.translatesAutoresizingMaskIntoConstraints = NO;
+  self.timeTrialLabel.hidden = YES;
+  [self.view addSubview:self.timeTrialLabel];
+
+  self.timeTrialReplayButton = [UIButton buttonWithType:UIButtonTypeSystem];
+  [self.timeTrialReplayButton setTitle:@"PLAY BEST REPLAY" forState:UIControlStateNormal];
+  self.timeTrialReplayButton.titleLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleCaption1];
+  self.timeTrialReplayButton.translatesAutoresizingMaskIntoConstraints = NO;
+  self.timeTrialReplayButton.hidden = YES;
+  [self.timeTrialReplayButton addTarget:self action:@selector(playBestTimeTrialReplay)
+                       forControlEvents:UIControlEventTouchUpInside];
+  [self.view addSubview:self.timeTrialReplayButton];
+
+  self.staffGhostRecordButton = [UIButton buttonWithType:UIButtonTypeSystem];
+  [self.staffGhostRecordButton setTitle:@"RECORD IN-HOUSE STAFF GHOST" forState:UIControlStateNormal];
+  self.staffGhostRecordButton.titleLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleCaption1];
+  self.staffGhostRecordButton.translatesAutoresizingMaskIntoConstraints = NO;
+  self.staffGhostRecordButton.hidden = YES;
+  [self.staffGhostRecordButton addTarget:self action:@selector(recordInHouseStaffGhost)
+                        forControlEvents:UIControlEventTouchUpInside];
+  [self.view addSubview:self.staffGhostRecordButton];
+
+  self.staffGhostSelectButton = [UIButton buttonWithType:UIButtonTypeSystem];
+  [self.staffGhostSelectButton setTitle:@"SHOW STAFF GHOST" forState:UIControlStateNormal];
+  self.staffGhostSelectButton.titleLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleCaption1];
+  self.staffGhostSelectButton.translatesAutoresizingMaskIntoConstraints = NO;
+  self.staffGhostSelectButton.hidden = YES;
+  [self.staffGhostSelectButton addTarget:self action:@selector(toggleStaffGhostSelection)
+                        forControlEvents:UIControlEventTouchUpInside];
+  [self.view addSubview:self.staffGhostSelectButton];
+
   NSArray<NSString *> *labels = @[@"B", @"Y", @"Select", @"Start",
       @"↑", @"↓", @"←", @"→", @"A", @"X", @"L", @"R"];
   self.touchButtons = [NSMutableArray arrayWithCapacity:12];
@@ -203,7 +268,22 @@ static int16_t g_smwAudioScratch[8192 * 2];
     [self.statusLabel.leadingAnchor constraintGreaterThanOrEqualToAnchor:self.view.leadingAnchor constant:20],
     [self.statusLabel.trailingAnchor constraintLessThanOrEqualToAnchor:self.view.trailingAnchor constant:-20],
     [self.openRomButton.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
-    [self.openRomButton.topAnchor constraintEqualToAnchor:self.statusLabel.bottomAnchor constant:18]
+    [self.openRomButton.topAnchor constraintEqualToAnchor:self.statusLabel.bottomAnchor constant:18],
+    [self.timeTrialButton.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+    [self.timeTrialButton.topAnchor constraintEqualToAnchor:self.openRomButton.bottomAnchor constant:10],
+    [self.timeTrialLabel.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+    [self.timeTrialLabel.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:48],
+    [self.timeTrialLabel.widthAnchor constraintGreaterThanOrEqualToConstant:340],
+    [self.timeTrialLabel.heightAnchor constraintEqualToConstant:28],
+    [self.timeTrialReplayButton.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+    [self.timeTrialReplayButton.topAnchor constraintEqualToAnchor:self.timeTrialLabel.bottomAnchor constant:2],
+    [self.timeTrialReplayButton.heightAnchor constraintEqualToConstant:28],
+    [self.staffGhostRecordButton.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+    [self.staffGhostRecordButton.topAnchor constraintEqualToAnchor:self.timeTrialReplayButton.bottomAnchor constant:2],
+    [self.staffGhostRecordButton.heightAnchor constraintEqualToConstant:28],
+    [self.staffGhostSelectButton.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+    [self.staffGhostSelectButton.topAnchor constraintEqualToAnchor:self.staffGhostRecordButton.bottomAnchor constant:0],
+    [self.staffGhostSelectButton.heightAnchor constraintEqualToConstant:28]
   ]];
 
   [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(controllerDidConnect:)
@@ -325,6 +405,87 @@ static int16_t g_smwAudioScratch[8192 * 2];
   self.touchPlayer = (unsigned)selector.selectedSegmentIndex;
 }
 
+- (void)toggleTimeTrialMode {
+  self.timeTrialEnabled = !self.timeTrialEnabled;
+  [self.timeTrialButton setTitle:(self.timeTrialEnabled ? @"Time Trial: ON" : @"Time Trial: OFF")
+                        forState:UIControlStateNormal];
+  smw_ios_game_set_time_trial_enabled(self.timeTrialEnabled ? 1 : 0);
+}
+
+- (void)toggleStaffGhostSelection {
+  self.staffGhostSelected = !self.staffGhostSelected;
+  smw_ios_game_time_trial_select_staff_ghost(self.staffGhostSelected ? 1 : 0);
+  [self.staffGhostSelectButton setTitle:(self.staffGhostSelected ? @"SHOW PERSONAL-BEST GHOST" : @"SHOW STAFF GHOST")
+                               forState:UIControlStateNormal];
+}
+
+- (void)recordInHouseStaffGhost {
+  if (smw_ios_game_time_trial_staff_ghost_arm()) {
+    [self.staffGhostRecordButton setTitle:@"STAFF GHOST ARMED — COMPLETE A RUN"
+                                 forState:UIControlStateNormal];
+    self.staffGhostRecordButton.enabled = NO;
+  }
+}
+
+- (void)updateTimeTrialLabel {
+  uint32_t elapsed = 0, best = 0;
+  int running = 0, finished = 0;
+  if (!smw_ios_game_time_trial_status(&elapsed, &best, &running, &finished)) {
+    self.timeTrialLabel.hidden = YES;
+    self.timeTrialReplayButton.hidden = YES;
+    self.staffGhostRecordButton.hidden = YES;
+    self.staffGhostSelectButton.hidden = YES;
+    return;
+  }
+  NSString *elapsedText = (running || finished) ? SMWFormatTimeTrialFrames(elapsed) : @"--:--.--";
+  NSString *bestText = best ? SMWFormatTimeTrialFrames(best) : @"--:--.--";
+  int32_t dx1 = 0, dy1 = 0, dx2 = 0, dy2 = 0;
+  BOOL hasGhost = smw_ios_game_time_trial_ghost_delta(&dx1, &dy1, &dx2, &dy2) != 0;
+  NSString *ghostText = !hasGhost ? @"GHOST --" :
+      ((running || finished)
+        ? [NSString stringWithFormat:@"GHOST ΔX %ld ΔY %ld", (long)dx1, (long)dy1]
+        : @"GHOST READY");
+  NSString *replayText = smw_ios_game_time_trial_replay_playing() ? @"   REPLAY" : @"";
+  self.timeTrialLabel.text = [NSString stringWithFormat:@"TIME %@   BEST %@   %@ %@%@", elapsedText, bestText, (self.staffGhostSelected ? @"STAFF" : @"BEST"), ghostText, replayText];
+  self.timeTrialLabel.hidden = NO;
+  BOOL replayAvailable = smw_ios_game_time_trial_replay_available() != 0;
+  self.timeTrialReplayButton.hidden = !replayAvailable;
+  self.timeTrialReplayButton.enabled = replayAvailable && !running;
+  BOOL hasStaffGhost = smw_ios_game_time_trial_staff_ghost_available() != 0;
+  self.staffGhostRecordButton.hidden = running;
+  self.staffGhostSelectButton.hidden = !hasStaffGhost;
+  if (!hasStaffGhost && self.staffGhostSelected) {
+    self.staffGhostSelected = NO;
+    smw_ios_game_time_trial_select_staff_ghost(0);
+  }
+  [self.staffGhostSelectButton setTitle:(self.staffGhostSelected
+      ? @"SHOW PERSONAL-BEST GHOST" : @"SHOW STAFF GHOST") forState:UIControlStateNormal];
+  if (!self.staffGhostRecordButton.enabled && hasStaffGhost) {
+    self.staffGhostRecordButton.enabled = YES;
+    [self.staffGhostRecordButton setTitle:@"IN-HOUSE STAFF GHOST SAVED"
+                                 forState:UIControlStateNormal];
+  } else if (!self.staffGhostRecordButton.enabled && !running) {
+    self.staffGhostRecordButton.enabled = YES;
+    [self.staffGhostRecordButton setTitle:@"RECORD IN-HOUSE STAFF GHOST"
+                                 forState:UIControlStateNormal];
+  } else if (self.staffGhostRecordButton.enabled) {
+    [self.staffGhostRecordButton setTitle:(hasStaffGhost
+        ? @"RE-RECORD IN-HOUSE STAFF GHOST" : @"RECORD IN-HOUSE STAFF GHOST")
+                                 forState:UIControlStateNormal];
+  }
+  [self.timeTrialReplayButton setTitle:(smw_ios_game_time_trial_replay_playing()
+      ? @"REPLAY PLAYING" : @"PLAY BEST REPLAY (NEXT RUN)")
+      forState:UIControlStateNormal];
+}
+
+- (void)playBestTimeTrialReplay {
+  if (!smw_ios_game_time_trial_replay_start()) {
+    self.timeTrialLabel.text = @"Replay unavailable here. Arm it before entering the level.";
+    return;
+  }
+  self.timeTrialLabel.text = @"BEST REPLAY ARMED";
+}
+
 - (void)chooseROM {
   UIDocumentPickerViewController *picker =
       [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeData]
@@ -358,6 +519,18 @@ static int16_t g_smwAudioScratch[8192 * 2];
     return;
   }
 
+  /* Keep SRAM, save states, and Time Trial personal bests in the writable
+   * application Documents container, never inside the read-only app bundle. */
+  NSArray<NSString *> *documentDirectories = NSSearchPathForDirectoriesInDomains(
+      NSDocumentDirectory, NSUserDomainMask, YES);
+  NSString *documents = documentDirectories.firstObject;
+  NSString *saveRoot = [documents stringByAppendingPathComponent:@"SuperMarioWorldRecomp/saves"];
+  if (!documents.length || !RtlSetSaveBaseRoot(saveRoot.fileSystemRepresentation)) {
+    [self setStatus:@"Could not prepare the writable save folder."];
+    return;
+  }
+  RtlEnsureSaveDir();
+
   /* The engine currently permits only one machine boot per process and may
    * retain the ROM pointer even when a later startup callback fails. Keep the
    * bytes alive and require an app restart after this point. */
@@ -373,7 +546,9 @@ static int16_t g_smwAudioScratch[8192 * 2];
   if (![self startAudio]) NSLog(@"[SMW iOS] Game started without an audio output device.");
   self.statusLabel.hidden = YES;
   self.openRomButton.hidden = YES;
+  self.timeTrialButton.hidden = YES;
   self.playerSelector.hidden = NO;
+  [self updateTimeTrialLabel];
   for (UIButton *control in self.touchButtons) control.hidden = NO;
   self.displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(displayFrame:)];
   if (@available(iOS 15.0, *)) self.displayLink.preferredFrameRateRange = CAFrameRateRangeMake(60, 60, 60);
@@ -394,6 +569,9 @@ static int16_t g_smwAudioScratch[8192 * 2];
     self.statusLabel.text = @"The game host stopped after a frame error. Please restart the app.";
     self.statusLabel.hidden = NO;
     self.openRomButton.hidden = YES;
+    self.timeTrialLabel.hidden = YES;
+  } else if (self.hostStarted) {
+    [self updateTimeTrialLabel];
   }
 }
 

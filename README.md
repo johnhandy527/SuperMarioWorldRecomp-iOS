@@ -24,6 +24,41 @@ and a separate build directory. Its CFG is assembled in the build tree and its
 committed IPS is applied only to the in-memory cartridge. Its existing
 widescreen limitation remains; this source migration does not qualify that mode.
 
+## iPadOS Time Trial
+
+Before choosing a ROM, enable **Time Trial** on the native iPadOS start screen.
+The timer starts on the first active level frame and stops when a goal tape or
+keyhole exit begins. It is measured from deterministic simulation frames, not
+wall-clock time, and shows the current run beside the local best. Best times are
+stored per translevel and player count in the active save namespace. A
+personal-best run also stores its frame-by-frame controller inputs and both
+players' positions. From the overworld, **Play Best Replay (Next Run)** arms the
+recording for the next entry into that same level and roster; playback feeds
+the recorded inputs back through the game simulation. During a live run, a
+translucent pixel-art ghost character follows the saved best-run position in
+the game view (cyan for P1 and magenta for P2 in co-op), while the HUD reports
+the positional difference from the saved ghost. **In-house Staff Ghosts** are
+recorded by arming a real run from the Time Trial HUD; the completed run is
+saved separately from the personal-best replay with its own checksum and
+level/player-count key. A saved Staff Ghost can be selected in place of the
+personal-best ghost and is tinted gold. No pre-filled or fabricated staff
+times are shipped; each record must be captured by completing the level in-game. Replay files
+include a checksum and are replaced atomically with a new best. A replay is
+available only for runs recorded after this feature is installed.
+Time Trial and its local replay recorder are disabled automatically when an
+online netplay session starts so speculative rollback frames cannot create a
+false personal best.
+
+
+Official Nintendo records are a separate, signed-import category; they are not
+created from in-house staff runs or personal bests. The SOF1 package importer
+validates bounds, level/roster metadata, payload integrity and a trusted
+publisher signature before persisting a record. It intentionally fails closed
+until a rights-authorized publisher supplies records and the app installs that
+publisher's authenticated Ed25519 trust key. See
+`docs/OFFICIAL_TIME_TRIAL_RECORDS.md` for the package contract. No Nintendo
+record or Nintendo trust key is bundled with this project.
+
 ## Acknowledgements
 
 This port did not start from scratch. It stands on prior

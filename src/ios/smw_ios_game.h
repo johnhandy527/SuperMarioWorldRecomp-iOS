@@ -27,6 +27,18 @@ int smw_ios_game_netplay_ready(void);
 void smw_ios_game_set_touch_input(unsigned player, uint16_t buttons);
 /* Set the live external-controller word for seat 0 or 1 (12 SNES buttons). */
 void smw_ios_game_set_controller_input(unsigned player, uint16_t buttons);
+/* Time Trial is selected before boot; results are frame-counted and local. */
+void smw_ios_game_set_time_trial_enabled(int enabled);
+int smw_ios_game_time_trial_status(uint32_t *elapsed_frames,
+    uint32_t *best_frames, int *running, int *finished);
+int smw_ios_game_time_trial_replay_available(void);
+int smw_ios_game_time_trial_replay_start(void);
+int smw_ios_game_time_trial_replay_playing(void);
+int smw_ios_game_time_trial_staff_ghost_arm(void);
+int smw_ios_game_time_trial_staff_ghost_available(void);
+void smw_ios_game_time_trial_select_staff_ghost(int selected);
+int smw_ios_game_time_trial_ghost_delta(int32_t *dx1, int32_t *dy1,
+    int32_t *dx2, int32_t *dy2);
 /* Framework SDL/native app entry: returns NULL until ROM configuration. */
 const SnesIOSHostGame *snesrecomp_ios_game(void);
 

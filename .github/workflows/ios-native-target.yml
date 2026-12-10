@@ -55,6 +55,24 @@ jobs:
       - name: Verify deterministic frame and suspension contracts
         run: python3 -m unittest discover -s test/ios -p 'test_*.py' -v
 
+      - name: Verify deterministic Time Trial mode and best-time persistence
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror \
+            -Isrc -Isnesrecomp/runner/src \
+            src/mods/time_trial/time_trial.c \
+            test/ios/time_trial_mode_test.c \
+            -o "$RUNNER_TEMP/time-trial-mode-test"
+          "$RUNNER_TEMP/time-trial-mode-test"
+
+      - name: Verify official time trial record import fails closed
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror \
+            -Isrc -Isnesrecomp/runner/src \
+            src/mods/time_trial/official_records.c \
+            test/ios/official_records_test.c \
+            -o "$RUNNER_TEMP/official-records-test"
+          "$RUNNER_TEMP/official-records-test"
+
       - name: Verify native host frame progression under stalls and suspension
         run: |
           cc -std=c11 -Wall -Wextra -Werror \
