@@ -222,9 +222,8 @@ static int smw_ios_start(void *opaque) {
   }
   ctx->started = 1;
 
-  /* These are the same title hooks used by the desktop game's ready()
-   * callback. They install guest-side SMW instrumentation, not a desktop
-   * window or renderer device. The native presenter is a separate host layer. */
+  /* Install the same guest-side SMW instrumentation used by desktop ready().
+   * The UIKit presenter binds its own frame surface in smw_ios_complete_raster_frame. */
   SmwRendererInstallHooks();
   if (!SmwCoopInstallHooks())
     return -1;
