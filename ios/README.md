@@ -50,6 +50,12 @@ Open that project in Xcode, select the connected iPad, choose your Apple
 Personal Team under Signing & Capabilities, and run the
 `SuperMarioWorldCoopIPad` scheme.
 
+To create a signed development IPA as well, set `EXPORT_IPA=1`
+and `DEVELOPMENT_TEAM`. The archive and exported IPA are written under
+`build-ios/` by default; override `ARCHIVE_PATH` or `IPA_EXPORT_DIR` to
+change those locations. This uses automatic development signing and does not
+create an App Store or TestFlight distribution package.
+
 The script can also sign, install, and launch through Xcode's command-line
 tools when the Mac already has the Apple account configured and these local
 environment variables are set:
