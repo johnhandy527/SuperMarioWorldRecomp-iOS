@@ -298,7 +298,7 @@ static void SMWUIKitFrameCallback(void *context, const uint8_t *pixels,
 - (void)assignControllerPlayerIndexes {
     for (NSUInteger i = 0; i < self.connectedControllers.count; ++i) {
         GCController *controller = self.connectedControllers[i];
-        controller.playerIndex = (GCControllerPlayerIndex)(i + 1);
+        controller.playerIndex = (GCControllerPlayerIndex)i;
     }
     for (NSUInteger player = self.connectedControllers.count; player < 2; ++player) {
         snesrecomp_ios_host_set_controller(&self->_host, (int)player, 0);
