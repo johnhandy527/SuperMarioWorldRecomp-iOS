@@ -6,6 +6,7 @@
 #import <limits.h>
 #import "SMWAudioOutput.h"
 #import "smw_ios_game.h"
+#import "smw_ios_lobby_bridge.h"
 #import "ios_host.h"
 
 enum {
@@ -27,6 +28,11 @@ enum {
 @property(nonatomic, strong) UILabel *statusLabel;
 @property(nonatomic, strong) UIImageView *gameImageView;
 @property(nonatomic, strong) UIButton *openButton;
+@property(nonatomic, strong) UIButton *onlineButton;
+@property(nonatomic, strong) UIButton *readyButton;
+@property(nonatomic, strong) UIButton *startButton;
+@property(nonatomic, strong) UIButton *leaveButton;
+@property(nonatomic) BOOL lobbySessionStarted;
 @property(nonatomic, strong) NSData *romData;
 @property(nonatomic, strong) NSURL *securityScopedROMURL;
 @property(nonatomic, strong) CADisplayLink *displayLink;
@@ -36,6 +42,187 @@ enum {
 @property(nonatomic, strong) NSMutableArray<GCController *> *connectedControllers;
 @property(nonatomic, strong) SMWAudioOutput *audioOutput;
 @property(nonatomic) BOOL hostStarted;
+- (void)showOnlineMenu {
+    SmwIOSLobbySnapshot snapshot;
+    smw_ios_lobby_snapshot(&snapshot);
+    UIAlertController *menu = [UIAlertController alertControllerWithTitle:@"Online Co-op"
+        message:snapshot.in_lobby ? @"Room options" : (snapshot.service_ready ? @"Connected to the lobby service." : @"Connect to create or join a room.")
+        preferredStyle:UIAlertControllerStyleActionSheet];
+    if (!snapshot.connected) {
+        [menu addAction:[UIAlertAction actionWithTitle:@"Connect" style:UIAlertActionStyleDefault
+            handler:^(__unused UIAlertAction *action) { [self promptLobbyConnect]; }]];
+    } else if (!snapshot.in_lobby) {
+        [menu addAction:[UIAlertAction actionWithTitle:@"Host a Room" style:UIAlertActionStyleDefault
+            handler:^(__unused UIAlertAction *action) { [self promptHostRoom]; }]];
+        [menu addAction:[UIAlertAction actionWithTitle:@"Refresh Rooms" style:UIAlertActionStyleDefault
+            handler:^(__unused UIAlertAction *action) {
+                smw_ios_lobby_refresh();
+                self.statusLabel.text = @"Refreshing rooms. Open Online Co-op again to browse the updated list.";
+            }]];
+        [menu addAction:[UIAlertAction actionWithTitle:@"Browse Rooms" style:UIAlertActionStyleDefault
+            handler:^(__unused UIAlertAction *action) { [self showLobbyRooms]; }]];
+        [menu addAction:[UIAlertAction actionWithTitle:@"Disconnect" style:UIAlertActionStyleDestructive
+            handler:^(__unused UIAlertAction *action) { smw_ios_lobby_disconnect(); [self updateLobbyControls]; }]];
+    } else {
+        [menu addAction:[UIAlertAction actionWithTitle:@"Room Details" style:UIAlertActionStyleDefault
+            handler:^(__unused UIAlertAction *action) { [self updateLobbyControls]; }]];
+        [menu addAction:[UIAlertAction actionWithTitle:@"Leave Room" style:UIAlertActionStyleDestructive
+            handler:^(__unused UIAlertAction *action) { [self leaveLobbyRoom]; }]];
+    }
+    [menu addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    UIPopoverPresentationController *popover = menu.popoverPresentationController;
+    if (popover) popover.sourceView = self.onlineButton, popover.sourceRect = self.onlineButton.bounds;
+    [self presentViewController:menu animated:YES completion:nil];
+}
+
+- (void)promptLobbyConnect {
+    UIAlertController *prompt = [UIAlertController alertControllerWithTitle:@"Connect to Online Co-op"
+        message:@"Choose a player name. Leave the server URL blank to use the default service."
+        preferredStyle:UIAlertControllerStyleAlert];
+    [prompt addTextFieldWithConfigurationHandler:^(UITextField *field) {
+        field.placeholder = @"Player name";
+        field.text = @"Player";
+        field.autocapitalizationType = UITextAutocapitalizationTypeWords;
+    }];
+    [prompt addTextFieldWithConfigurationHandler:^(UITextField *field) {
+        field.placeholder = @"Lobby server URL (optional)";
+        field.keyboardType = UIKeyboardTypeURL;
+        field.autocorrectionType = UITextAutocorrectionTypeNo;
+    }];
+    [prompt addAction:[UIAlertAction actionWithTitle:@"Connect" style:UIAlertActionStyleDefault
+        handler:^(__unused UIAlertAction *action) {
+            NSString *name = prompt.textFields[0].text ?: @"";
+            NSString *url = prompt.textFields[1].text ?: @"";
+            smw_ios_lobby_connect(name.UTF8String, url.UTF8String);
+            self.statusLabel.text = @"Connecting to online lobby…";
+        }]];
+    [prompt addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:prompt animated:YES completion:nil];
+}
+
+- (void)promptHostRoom {
+    UIAlertController *prompt = [UIAlertController alertControllerWithTitle:@"Host a Room"
+        message:@"Create a two-player online room."
+        preferredStyle:UIAlertControllerStyleAlert];
+    [prompt addTextFieldWithConfigurationHandler:^(UITextField *field) {
+        field.placeholder = @"Room name";
+        field.text = @"SMW Co-op";
+    }];
+    [prompt addAction:[UIAlertAction actionWithTitle:@"Create" style:UIAlertActionStyleDefault
+        handler:^(__unused UIAlertAction *action) {
+            smw_ios_lobby_host(prompt.textFields.firstObject.text.UTF8String);
+            self.statusLabel.text = @"Creating online room…";
+        }]];
+    [prompt addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:prompt animated:YES completion:nil];
+}
+
+- (void)showLobbyRooms {
+    SmwIOSLobbySnapshot snapshot;
+    smw_ios_lobby_snapshot(&snapshot);
+    UIAlertController *list = [UIAlertController alertControllerWithTitle:@"Available Rooms"
+        message:snapshot.room_count ? @"Select a room to join." : @"No rooms in the current list. Refresh and try again."
+        preferredStyle:UIAlertControllerStyleActionSheet];
+    for (int i = 0; i < snapshot.room_count; ++i) {
+        SmwIOSLobbyRoom room = snapshot.rooms[i];
+        NSString *title = [NSString stringWithFormat:@"%@  (%d/%d)%@",
+            [NSString stringWithUTF8String:room.name], room.players, room.max_players,
+            room.has_password ? @"  🔒" : @""];
+        [list addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault
+            handler:^(__unused UIAlertAction *action) {
+                if (room.has_password) [self promptJoinRoom:room];
+                else smw_ios_lobby_join(room.id, "");
+            }]];
+    }
+    [list addAction:[UIAlertAction actionWithTitle:@"Enter Room Code" style:UIAlertActionStyleDefault
+        handler:^(__unused UIAlertAction *action) { [self promptJoinByCode]; }]];
+    [list addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    UIPopoverPresentationController *popover = list.popoverPresentationController;
+    if (popover) popover.sourceView = self.onlineButton, popover.sourceRect = self.onlineButton.bounds;
+    [self presentViewController:list animated:YES completion:nil];
+}
+
+- (void)promptJoinRoom:(SmwIOSLobbyRoom)room {
+    UIAlertController *prompt = [UIAlertController alertControllerWithTitle:@"Room Password"
+        message:@"Enter the room password to join."
+        preferredStyle:UIAlertControllerStyleAlert];
+    [prompt addTextFieldWithConfigurationHandler:^(UITextField *field) {
+        field.placeholder = @"Password";
+        field.secureTextEntry = YES;
+    }];
+    [prompt addAction:[UIAlertAction actionWithTitle:@"Join" style:UIAlertActionStyleDefault
+        handler:^(__unused UIAlertAction *action) {
+            smw_ios_lobby_join(room.id, prompt.textFields.firstObject.text.UTF8String);
+        }]];
+    [prompt addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:prompt animated:YES completion:nil];
+}
+
+- (void)promptJoinByCode {
+    UIAlertController *prompt = [UIAlertController alertControllerWithTitle:@"Join by Room Code"
+        message:@"Enter the lobby ID supplied by the host."
+        preferredStyle:UIAlertControllerStyleAlert];
+    [prompt addTextFieldWithConfigurationHandler:^(UITextField *field) {
+        field.placeholder = @"Room ID";
+        field.autocapitalizationType = UITextAutocapitalizationTypeNone;
+        field.autocorrectionType = UITextAutocorrectionTypeNo;
+    }];
+    [prompt addAction:[UIAlertAction actionWithTitle:@"Join" style:UIAlertActionStyleDefault
+        handler:^(__unused UIAlertAction *action) {
+            smw_ios_lobby_join(prompt.textFields.firstObject.text.UTF8String, "");
+        }]];
+    [prompt addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:prompt animated:YES completion:nil];
+}
+
+- (void)toggleLobbyReady {
+    SmwIOSLobbySnapshot snapshot;
+    smw_ios_lobby_snapshot(&snapshot);
+    smw_ios_lobby_set_ready(!snapshot.local_ready);
+    [self updateLobbyControls];
+}
+
+- (void)startLobbyMatch {
+    smw_ios_lobby_start();
+    [self updateLobbyControls];
+}
+
+- (void)leaveLobbyRoom {
+    smw_ios_lobby_leave();
+    [self updateLobbyControls];
+}
+
+- (void)updateLobbyControls {
+    SmwIOSLobbySnapshot snapshot;
+    smw_ios_lobby_snapshot(&snapshot);
+    self.readyButton.hidden = !snapshot.in_lobby;
+    self.startButton.hidden = !snapshot.in_lobby || !snapshot.is_host;
+    self.leaveButton.hidden = !snapshot.in_lobby;
+    self.readyButton.enabled = snapshot.in_lobby && !snapshot.session_started;
+    self.startButton.enabled = snapshot.in_lobby && snapshot.is_host && snapshot.all_ready && !snapshot.session_started;
+    [self.readyButton setTitle:snapshot.local_ready ? @"Not Ready" : @"Ready" forState:UIControlStateNormal];
+    if (snapshot.session_started) {
+        self.statusLabel.text = @"Online session started. Waiting for peer input…";
+        self.onlineButton.enabled = NO;
+    } else if (snapshot.in_lobby) {
+        NSMutableString *message = [NSMutableString stringWithFormat:@"Room %@\n%@",
+            [NSString stringWithUTF8String:snapshot.lobby_id],
+            snapshot.is_host ? @"Host" : @"Guest"];
+        for (int i = 0; i < snapshot.member_count; ++i) {
+            SmwIOSLobbyMember member = snapshot.members[i];
+            [message appendFormat:@"\nP%d %@ — %@", member.slot + 1,
+                [NSString stringWithUTF8String:member.name],
+                member.ready ? @"Ready" : @"Not ready"];
+        }
+        if (snapshot.member_count < 2) [message appendString:@"\nWaiting for another player."];
+        self.statusLabel.text = message;
+        self.onlineButton.enabled = YES;
+    } else if (snapshot.status[0]) {
+        self.statusLabel.text = [NSString stringWithUTF8String:snapshot.status];
+        self.onlineButton.enabled = YES;
+    }
+}
+
 - (void)renderFramePixels:(const uint8_t *)pixels pitch:(size_t)pitch width:(int)width height:(int)height;
 @end
 
@@ -84,6 +271,34 @@ static void SMWUIKitFrameCallback(void *context, const uint8_t *pixels,
     [self.openButton addTarget:self action:@selector(openROM) forControlEvents:UIControlEventTouchUpInside];
     [self.view addSubview:self.openButton];
 
+    self.onlineButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [self.onlineButton setTitle:@"Online Co-op" forState:UIControlStateNormal];
+    self.onlineButton.titleLabel.font = [UIFont boldSystemFontOfSize:16];
+    self.onlineButton.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.onlineButton addTarget:self action:@selector(showOnlineMenu) forControlEvents:UIControlEventTouchUpInside];
+    [self.view addSubview:self.onlineButton];
+
+    self.readyButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [self.readyButton setTitle:@"Ready" forState:UIControlStateNormal];
+    [self.readyButton addTarget:self action:@selector(toggleLobbyReady) forControlEvents:UIControlEventTouchUpInside];
+    self.readyButton.translatesAutoresizingMaskIntoConstraints = NO;
+    self.readyButton.hidden = YES;
+    [self.view addSubview:self.readyButton];
+
+    self.startButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [self.startButton setTitle:@"Start Match" forState:UIControlStateNormal];
+    [self.startButton addTarget:self action:@selector(startLobbyMatch) forControlEvents:UIControlEventTouchUpInside];
+    self.startButton.translatesAutoresizingMaskIntoConstraints = NO;
+    self.startButton.hidden = YES;
+    [self.view addSubview:self.startButton];
+
+    self.leaveButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [self.leaveButton setTitle:@"Leave Room" forState:UIControlStateNormal];
+    [self.leaveButton addTarget:self action:@selector(leaveLobbyRoom) forControlEvents:UIControlEventTouchUpInside];
+    self.leaveButton.translatesAutoresizingMaskIntoConstraints = NO;
+    self.leaveButton.hidden = YES;
+    [self.view addSubview:self.leaveButton];
+
     UIStackView *p1 = [self makeControlsForPlayer:0];
     UIStackView *p2 = [self makeControlsForPlayer:1];
     p1.translatesAutoresizingMaskIntoConstraints = NO;
@@ -100,7 +315,16 @@ static void SMWUIKitFrameCallback(void *context, const uint8_t *pixels,
         [self.statusLabel.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-24],
         [self.openButton.topAnchor constraintEqualToAnchor:self.statusLabel.bottomAnchor constant:18],
         [self.openButton.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
-        [self.gameImageView.topAnchor constraintEqualToAnchor:self.openButton.bottomAnchor constant:12],
+        [self.onlineButton.topAnchor constraintEqualToAnchor:self.openButton.bottomAnchor constant:8],
+        [self.onlineButton.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+        [self.readyButton.topAnchor constraintEqualToAnchor:self.onlineButton.bottomAnchor constant:4],
+        [self.readyButton.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:24],
+        [self.startButton.topAnchor constraintEqualToAnchor:self.onlineButton.bottomAnchor constant:4],
+        [self.startButton.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+        [self.leaveButton.topAnchor constraintEqualToAnchor:self.onlineButton.bottomAnchor constant:4],
+        [self.leaveButton.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-24],
+        [self.gameImageView.topAnchor constraintEqualToAnchor:self.readyButton.bottomAnchor constant:12],
+        [self.gameImageView.topAnchor constraintGreaterThanOrEqualToAnchor:self.onlineButton.bottomAnchor constant:12],
         [self.gameImageView.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
         [self.gameImageView.widthAnchor constraintEqualToAnchor:self.view.widthAnchor multiplier:0.35],
         [self.gameImageView.heightAnchor constraintLessThanOrEqualToAnchor:self.view.heightAnchor multiplier:0.42],
@@ -237,6 +461,8 @@ static void SMWUIKitFrameCallback(void *context, const uint8_t *pixels,
     (void)link;
     if (!self.hostStarted) return;
     [self pollControllerInputs];
+    smw_ios_lobby_pump();
+    [self updateLobbyControls];
     if (!snesrecomp_ios_host_iterate(&self->_host)) {
         [self.displayLink invalidate];
         self.displayLink = nil;
