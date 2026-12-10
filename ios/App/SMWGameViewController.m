@@ -8,9 +8,12 @@
 #import "smw_ios_game.h"
 #import "SMWMetalRenderer.h"
 #include "common_rtl.h"
+#include "mods/coop/coop_runtime.h"
+#include "mods/coop/coop_storage.h"
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 @interface SMWGameViewController () <UIDocumentPickerDelegate>
 @property(nonatomic, strong) CAMetalLayer *metalLayer;
@@ -29,6 +32,7 @@
 @property(nonatomic) BOOL hostStarted;
 @property(nonatomic) BOOL bootAttempted;
 @property(nonatomic) BOOL audioInterrupted;
+@property(nonatomic) BOOL saveFlushFailed;
 @end
 
 static int16_t g_smwAudioScratch[8192 * 2];
@@ -221,6 +225,8 @@ static int16_t g_smwAudioScratch[8192 * 2];
       name:@"SMWHostDidSuspend" object:nil];
   [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(hostWillResume)
       name:@"SMWHostWillResume" object:nil];
+  [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(hostWillTerminate)
+      name:@"SMWHostWillTerminate" object:nil];
 }
 
 - (void)viewDidLayoutSubviews {
@@ -325,6 +331,70 @@ static int16_t g_smwAudioScratch[8192 * 2];
   self.touchPlayer = (unsigned)selector.selectedSegmentIndex;
 }
 
+- (BOOL)prepareSaveDirectory {
+  NSFileManager *fileManager = NSFileManager.defaultManager;
+  NSError *error = nil;
+  NSURL *applicationSupport = [fileManager URLForDirectory:NSApplicationSupportDirectory
+      inDomain:NSUserDomainMask appropriateForURL:nil create:YES error:&error];
+  if (!applicationSupport) {
+    NSLog(@"[SMW iOS] Application Support lookup failed: %@", error);
+    [self setStatus:@"Could not locate the app's save folder."];
+    return NO;
+  }
+
+  NSURL *saveRoot = [applicationSupport URLByAppendingPathComponent:@"SuperMarioWorldRecomp"
+                                                        isDirectory:YES];
+  NSDictionary *attributes = @{
+    NSFileProtectionKey: NSFileProtectionCompleteUntilFirstUserAuthentication
+  };
+  if (![fileManager createDirectoryAtURL:saveRoot
+             withIntermediateDirectories:YES attributes:attributes error:&error]) {
+    NSLog(@"[SMW iOS] Save folder creation failed: %@", error);
+    [self setStatus:@"Could not create the app's save folder."];
+    return NO;
+  }
+
+  /* The shared SRAM and co-op storage APIs use relative "saves/..." paths.
+   * Anchor them inside this app's writable, backed-up Application Support
+   * directory before the engine initializes or attempts its first SRAM read. */
+  if (chdir(saveRoot.fileSystemRepresentation) != 0) {
+    NSLog(@"[SMW iOS] Could not enter save folder: %s", strerror(errno));
+    [self setStatus:@"The app's save folder is not writable."];
+    return NO;
+  }
+  return YES;
+}
+
+- (BOOL)flushBatterySave {
+  if (!self.hostStarted || !SmwCoopStorageSelected()) return YES;
+  /* Called only after the host has stopped admitting simulation frames.
+   * QueueStorage copies live SRAM on this thread; FinishStorage waits for the
+   * iOS writer and retains failed images so a later retry cannot lose progress. */
+  if (!SmwCoopQueueStorage() || !SmwCoopFinishStorage()) {
+    self.saveFlushFailed = YES;
+    NSLog(@"[SMW iOS] SRAM flush failed; pending save image retained for retry.");
+    return NO;
+  }
+  self.saveFlushFailed = NO;
+  return YES;
+}
+
+- (void)showSaveFailure {
+  if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive ||
+      !self.view.window || self.presentedViewController) return;
+  UIAlertController *alert = [UIAlertController
+      alertControllerWithTitle:@"Save could not be written"
+                       message:@"Your latest game progress is still pending. Keep the app open and retry the save."
+                preferredStyle:UIAlertControllerStyleAlert];
+  [alert addAction:[UIAlertAction actionWithTitle:@"Retry"
+      style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+        if (![self flushBatterySave]) [self showSaveFailure];
+      }]];
+  [alert addAction:[UIAlertAction actionWithTitle:@"Continue Playing"
+      style:UIAlertActionStyleCancel handler:nil]];
+  [self presentViewController:alert animated:YES completion:nil];
+}
+
 - (void)chooseROM {
   UIDocumentPickerViewController *picker =
       [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeData]
@@ -339,6 +409,7 @@ static int16_t g_smwAudioScratch[8192 * 2];
   (void)controller;
   NSURL *url = urls.firstObject;
   if (!url || self.bootAttempted) return;
+  if (![self prepareSaveDirectory]) return;
   NSData *data = [NSData dataWithContentsOfURL:url options:NSDataReadingMappedIfSafe error:nil];
   if (!data.length) { [self setStatus:@"Could not read the selected file."]; return; }
 
@@ -389,6 +460,8 @@ static int16_t g_smwAudioScratch[8192 * 2];
     [self stopAudio];
     smw_ios_game_set_touch_input(0, 0);
     smw_ios_game_set_touch_input(1, 0);
+    snesrecomp_ios_host_set_active(&_host, 0);
+    (void)[self flushBatterySave];
     snesrecomp_ios_host_stop(&_host);
     self.hostStarted = NO;
     self.statusLabel.text = @"The game host stopped after a frame error. Please restart the app.";
@@ -443,10 +516,19 @@ static int16_t g_smwAudioScratch[8192 * 2];
   for (UIButton *control in self.touchButtons)
     control.backgroundColor = [UIColor colorWithWhite:0.18 alpha:0.72];
   [self pauseAudio];
+  if (![self flushBatterySave]) NSLog(@"[SMW iOS] Background save flush needs retry on resume.");
 }
 - (void)hostWillResume {
+  if (self.saveFlushFailed) {
+    (void)[self flushBatterySave];
+    if (self.saveFlushFailed) [self showSaveFailure];
+  }
   if (self.hostStarted) snesrecomp_ios_host_set_active(&_host, 1);
   [self resumeAudio];
+}
+- (void)hostWillTerminate {
+  if (self.hostStarted) snesrecomp_ios_host_set_active(&_host, 0);
+  (void)[self flushBatterySave];
 }
 
 - (void)setStatus:(NSString *)text {
@@ -460,7 +542,11 @@ static int16_t g_smwAudioScratch[8192 * 2];
   [self stopAudio];
   smw_ios_game_set_touch_input(0, 0);
   smw_ios_game_set_touch_input(1, 0);
-  if (self.hostStarted) snesrecomp_ios_host_stop(&_host);
+  if (self.hostStarted) {
+    snesrecomp_ios_host_set_active(&_host, 0);
+    (void)[self flushBatterySave];
+    snesrecomp_ios_host_stop(&_host);
+  }
   smw_ios_metal_renderer_shutdown();
   if (self.romBytes) free(self.romBytes);
   [[NSNotificationCenter defaultCenter] removeObserver:self];
