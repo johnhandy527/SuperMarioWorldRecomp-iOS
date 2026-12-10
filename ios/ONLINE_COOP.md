@@ -34,9 +34,9 @@ transport and rollback.
 - The current UI supports two player seats and does not expose spectators,
   automatch, chat, mod transfer, or advanced relay controls.
 - A successful room launch is not proof that WAN ICE/TURN works on every
-  network. Validate LAN, NAT traversal, relay fallback, and disconnects on
-  two physical devices.
-- No signed iPad build, real lobby-server connection, or two-device session
-  has been executed in this environment.
+  network. Transport behavior still needs validation in the target iPadOS
+  runtime and supported network environments.
+- No signed iPad build, real lobby-server connection, or live session has
+  been executed in this environment.
 
 See `ios/PHYSICAL_VALIDATION.md` for the device acceptance checklist.
