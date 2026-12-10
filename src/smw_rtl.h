@@ -8,6 +8,8 @@ void RunOneFrameOfGame_Internal();
 
 void SmwDrawPpuFrame(void);
 void RunOneFrameOfGame(void);
+/* Execute one SMW frame and report frame_begin admission, not RtlRunFrame's ambiguous return. */
+bool SmwRunHostFrame(uint32_t inputs);
 /* Host reset/NMI gates needed by independent diagnostic checkpoints. */
 uint32_t SmwFrameDriverDiagnosticState(void);
 void SmwRestoreFrameDriverDiagnosticState(uint32_t state);
