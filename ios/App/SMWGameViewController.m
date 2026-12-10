@@ -247,10 +247,13 @@ static void SMWUIKitFrameCallback(void *context, const uint8_t *pixels,
 
 - (void)appWillResignActive {
     if (self.hostStarted) snesrecomp_ios_host_set_active(&self->_host, 0);
+    /* Avoid waking the app at 60 Hz while iPadOS has it backgrounded. */
+    self.displayLink.paused = YES;
 }
 
 - (void)appDidBecomeActive {
     if (self.hostStarted) snesrecomp_ios_host_set_active(&self->_host, 1);
+    self.displayLink.paused = NO;
 }
 
 - (void)dealloc {
