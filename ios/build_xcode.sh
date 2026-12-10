@@ -87,3 +87,49 @@ else
   echo
   echo "Unsigned app bundle built. Set DEVICE_UDID and DEVELOPMENT_TEAM to sign, install and launch on your iPad."
 fi
+
+# Optional signed IPA export for development distribution. A free Apple
+# Personal Team can be used for direct development installs; the resulting
+# IPA is not an App Store/TestFlight distribution package.
+if [ "${EXPORT_IPA:-0}" = "1" ]; then
+  case "$BUNDLE_ID" in
+    com.example.*)
+      echo "Set SMW_IOS_BUNDLE_IDENTIFIER to a unique bundle ID before IPA export." >&2
+      exit 2
+      ;;
+  esac
+  if [ -z "${DEVELOPMENT_TEAM:-}" ]; then
+    echo "Set DEVELOPMENT_TEAM to the Team ID selected in Xcode before IPA export." >&2
+    exit 2
+  fi
+  ARCHIVE_PATH="${ARCHIVE_PATH:-$BUILD_DIR/$TARGET.xcarchive}"
+  IPA_EXPORT_DIR="${IPA_EXPORT_DIR:-$BUILD_DIR/ipa}"
+  EXPORT_OPTIONS="$BUILD_DIR/ExportOptions.plist"
+  mkdir -p "$BUILD_DIR"
+  cat > "$EXPORT_OPTIONS" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>method</key><string>development</string>
+  <key>teamID</key><string>$DEVELOPMENT_TEAM</string>
+  <key>signingStyle</key><string>automatic</string>
+  <key>stripSwiftSymbols</key><true/>
+  <key>thinning</key><string>&lt;none&gt;</string>
+</dict>
+</plist>
+EOF
+  xcodebuild -project "$PROJECT" -scheme "$TARGET" \
+    -configuration "$CONFIGURATION" \
+    -destination "generic/platform=iOS" \
+    -archivePath "$ARCHIVE_PATH" \
+    -allowProvisioningUpdates \
+    DEVELOPMENT_TEAM="$DEVELOPMENT_TEAM" \
+    PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" archive
+  xcodebuild -exportArchive \
+    -archivePath "$ARCHIVE_PATH" \
+    -exportPath "$IPA_EXPORT_DIR" \
+    -exportOptionsPlist "$EXPORT_OPTIONS" \
+    -allowProvisioningUpdates
+  echo "Development IPA exported under: $IPA_EXPORT_DIR"
+fi
