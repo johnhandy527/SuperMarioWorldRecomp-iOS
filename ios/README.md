@@ -68,18 +68,20 @@ development installation, not TestFlight/App Store distribution.
 
 ## Current implementation boundary
 
-The UIKit app target now boots the ROM-backed co-op engine, presents its PPU
-frames, routes local two-player touch input, handles app activation, and
-packages the IPS patch. Audio output, GameController device polling, and a
-native netplay lobby/session UI are not yet implemented. The existing
-netplay/rollback frame adapter is not by itself a complete user-facing online
-session workflow.
+The UIKit source now includes native RemoteIO audio output, external
+GameController polling, the platform-neutral lobby/session bridge, and a
+native host/join/readiness interface. The bridge delegates room membership,
+readiness, launch payloads, and session startup to the shared lobby and
+netplay/rollback backend; UIKit does not implement a separate wire protocol.
+The game loop is held while the local player is seated in a waiting room.
 
-No Xcode build, signed IPA, device installation, ROM-backed boot, or physical
-iPad validation has been performed in this environment. The source-contract
-CI test is not a substitute for those device checks. Keep PR #2 and the
-framework shared-startup PR open until an actual Xcode build and iPad runtime
-validation pass.
+These are source integrations, not verified device behavior. No Xcode 27
+iOS-SDK build, signed IPA, iPad installation, ROM-backed device boot, native
+audio/controller runtime check, or live lobby connection has been completed
+in this environment. Source-contract checks do not prove Objective-C/C
+compilation or runtime behavior. Keep PR #2 and the framework shared-startup
+PR open and unmerged until the native build and required functionality are
+validated.
 
 ## Signing hygiene
 
