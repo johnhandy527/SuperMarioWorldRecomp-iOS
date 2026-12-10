@@ -34,6 +34,7 @@
 @property(nonatomic) BOOL bootAttempted;
 @property(nonatomic) BOOL audioInterrupted;
 @property(nonatomic) BOOL saveFlushFailed;
+@property(nonatomic) UIBackgroundTaskIdentifier saveBackgroundTask;
 @end
 
 static int16_t g_smwAudioScratch[8192 * 2];
@@ -517,7 +518,20 @@ static int16_t g_smwAudioScratch[8192 * 2];
   for (UIButton *control in self.touchButtons)
     control.backgroundColor = [UIColor colorWithWhite:0.18 alpha:0.72];
   [self pauseAudio];
-  if (![self flushBatterySave]) NSLog(@"[SMW iOS] Background save flush needs retry on resume.");
+  self.saveBackgroundTask = [UIApplication.sharedApplication
+      beginBackgroundTaskWithName:@"SMW SRAM persistence"
+      expirationHandler:^{
+        UIBackgroundTaskIdentifier task = self.saveBackgroundTask;
+        self.saveBackgroundTask = UIBackgroundTaskInvalid;
+        if (task != UIBackgroundTaskInvalid)
+          [UIApplication.sharedApplication endBackgroundTask:task];
+      }];
+  if (![self flushBatterySave])
+    NSLog(@"[SMW iOS] Background save flush needs retry on resume.");
+  if (self.saveBackgroundTask != UIBackgroundTaskInvalid) {
+    [UIApplication.sharedApplication endBackgroundTask:self.saveBackgroundTask];
+    self.saveBackgroundTask = UIBackgroundTaskInvalid;
+  }
 }
 - (void)hostWillResume {
   if (self.saveFlushFailed) {
