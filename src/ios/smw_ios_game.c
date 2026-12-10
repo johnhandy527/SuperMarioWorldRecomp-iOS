@@ -2,11 +2,13 @@
 
 #include <limits.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "common_cpu_infra.h"
 #include "common_rtl.h"
 #include "desktop/host_engine.h"
+#include "host_paths.h"
 #include "mods/coop/coop_runtime.h"
 #include "mods/coop/coop_storage.h"
 #include "runner_input.h"
@@ -16,6 +18,10 @@
 #include "smw_renderer.h"
 #include "smw_replay.h"
 #include "mods/falcon/smw_falcon_presentation_runtime.h"
+
+#ifdef SMW_COOP_BUILD
+#include "coop_patch.h"
+#endif
 
 #if defined(SNESRECOMP_NET)
 #include "netplay/snes_netplay.h"
@@ -40,6 +46,9 @@ typedef struct SmwIOSGameContext {
   int started;
   int boot_attempted;
   int rollback_callback_bound;
+#ifdef SMW_COOP_BUILD
+  int patched_rom_owned;
+#endif
 } SmwIOSGameContext;
 
 static SmwIOSGameContext g_smw_ios_context;
@@ -69,8 +78,8 @@ static int smw_ios_start(void *opaque) {
   if (!ctx || !ctx->rom || !ctx->rom_size || !ctx->rom_path[0] || ctx->started || ctx->boot_attempted)
     return -1;
 
-  /* The document picker supplies arbitrary user files. Preserve the desktop
-   * host's required-ROM identity gate before any title initialization. */
+  /* The document picker supplies arbitrary user files. Verify the stock image
+   * before applying the title's committed co-op patch, just like desktop. */
   SnesRomFacts facts = {0};
   char explanation[512] = {0};
   if (snes_rom_identity_check_image(ctx->rom, ctx->rom_size, NULL, 0,
@@ -80,6 +89,41 @@ static int smw_ios_start(void *opaque) {
             explanation[0] ? explanation : "ROM identity verification failed");
     return -1;
   }
+
+#ifdef SMW_COOP_BUILD
+  /* CoopApplyPatch owns and frees its input allocation on success. The ROM
+   * picker owns ctx->rom, so patch a private copy and retain the resulting
+   * cartridge for the lifetime of the machine. */
+  uint8_t *patched_rom = (uint8_t *)malloc((size_t)ctx->rom_size);
+  if (!patched_rom) {
+    fprintf(stderr, "[SMW iOS] Could not allocate the co-op ROM image\n");
+    return -1;
+  }
+  memcpy(patched_rom, ctx->rom, (size_t)ctx->rom_size);
+
+  size_t patched_size = (size_t)ctx->rom_size;
+  char patch_path[2048] = {0};
+  if (!snesrecomp_install_dir_path("assets/patches/smw_coop.ips",
+                                   patch_path, sizeof(patch_path))) {
+    fprintf(stderr, "[SMW iOS] Could not resolve assets/patches/smw_coop.ips\n");
+    free(patched_rom);
+    return -1;
+  }
+  if (!CoopApplyPatch(&patched_rom, &patched_size, patch_path)) {
+    fprintf(stderr, "[SMW iOS] Could not apply the verified co-op IPS patch: %s\n",
+            patch_path);
+    free(patched_rom);
+    return -1;
+  }
+  if (patched_size > UINT32_MAX) {
+    fprintf(stderr, "[SMW iOS] Patched ROM exceeds the engine size limit\n");
+    free(patched_rom);
+    return -1;
+  }
+  ctx->rom = patched_rom;
+  ctx->rom_size = (uint32_t)patched_size;
+  ctx->patched_rom_owned = 1;
+#endif
 
 #if SNESRECOMP_ENABLE_LUA
   smw_fire_stream_init(g_ram, ctx->rom, ctx->rom_size);
@@ -98,6 +142,15 @@ static int smw_ios_start(void *opaque) {
     return -1;
   }
   ctx->started = 1;
+
+  /* Match desktop ready(): choose the isolated co-op save namespace before
+   * any co-op storage discovery, SRAM read, or player-count selection. */
+#ifdef SMW_COOP_BUILD
+  if (!strcmp(RtlSaveRoot(), "saves")) {
+    RtlSetSaveRoot("saves/ips-coop");
+    RtlEnsureSaveDir();
+  }
+#endif
 
   /* These are the same title hooks used by the desktop game's ready()
    * callback. They install guest-side SMW instrumentation, not a desktop
