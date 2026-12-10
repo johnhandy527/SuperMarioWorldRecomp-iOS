@@ -60,12 +60,17 @@ enum {
 - (void)showOnlineMenu {
     SmwIOSLobbySnapshot snapshot;
     smw_ios_lobby_snapshot(&snapshot);
+    NSString *connectionMessage = snapshot.in_lobby ? @"Room options"
+        : (snapshot.service_ready ? @"Connected to the lobby service."
+        : (snapshot.connected ? @"Connecting to the lobby service…" : @"Connect to create or join a room."));
     UIAlertController *menu = [UIAlertController alertControllerWithTitle:@"Online Co-op"
-        message:snapshot.in_lobby ? @"Room options" : (snapshot.service_ready ? @"Connected to the lobby service." : @"Connect to create or join a room.")
-        preferredStyle:UIAlertControllerStyleActionSheet];
+        message:connectionMessage preferredStyle:UIAlertControllerStyleActionSheet];
     if (!snapshot.connected) {
         [menu addAction:[UIAlertAction actionWithTitle:@"Connect" style:UIAlertActionStyleDefault
             handler:^(__unused UIAlertAction *action) { [self promptLobbyConnect]; }]];
+    } else if (!snapshot.service_ready) {
+        [menu addAction:[UIAlertAction actionWithTitle:@"Disconnect" style:UIAlertActionStyleDestructive
+            handler:^(__unused UIAlertAction *action) { smw_ios_lobby_disconnect(); [self updateLobbyControls]; }]];
     } else if (!snapshot.in_lobby) {
         [menu addAction:[UIAlertAction actionWithTitle:@"Host a Room" style:UIAlertActionStyleDefault
             handler:^(__unused UIAlertAction *action) { [self promptHostRoom]; }]];
