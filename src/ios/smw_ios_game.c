@@ -152,6 +152,13 @@ static int smw_ios_start(void *opaque) {
     return -1;
   }
 
+  /* Establish and probe the writable persistent root before patch allocation,
+   * SnesInit, initial SRAM access, or co-op storage discovery. */
+#ifdef SMW_COOP_BUILD
+  if (!smw_ios_prepare_persistent_save_root())
+    return -1;
+#endif
+
 #ifdef SMW_COOP_BUILD
   /* CoopApplyPatch owns and frees its input allocation on success. The ROM
    * picker owns ctx->rom, so patch a private copy and retain the resulting
@@ -189,13 +196,6 @@ static int smw_ios_start(void *opaque) {
 
 #if SNESRECOMP_ENABLE_LUA
   smw_fire_stream_init(g_ram, ctx->rom, ctx->rom_size);
-#endif
-
-  /* Establish and probe the writable persistent root before SnesInit,
-   * initial SRAM access, or co-op storage discovery. */
-#ifdef SMW_COOP_BUILD
-  if (!smw_ios_prepare_persistent_save_root())
-    return -1;
 #endif
 
   /* This is the dedicated two-player iOS build: activate the same native SMW
