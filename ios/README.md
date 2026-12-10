@@ -7,16 +7,29 @@ The SMW-specific C descriptor now lives in `src/ios/smw_ios_game.c`. It
 accepts caller-owned ROM bytes and a filesystem path, verifies the ROM identity,
 boots the registered `kSmwGameInfo` through the shared engine entry point,
 enables the native two-player co-op runtime, and routes offline input masks
-into `RtlRunFrame`. Once a netplay session is started, it stages the local
-seat, uses the framework's real admission/published-input/finish-frame path,
-and reports transport stalls without advancing simulation. It also registers
-a complete rollback replay callback that runs the SMW raster/IRQ pass with
-pixels suppressed. The game's existing
-`state_save_extra`, `state_load_extra`, snapshot identity and preflight hooks
-remain the source of truth for co-op rollback state. The native app must call `smw_ios_game_configure()` with the selected ROM before
-asking `snesrecomp_ios_game()` for the descriptor; the descriptor intentionally
-returns NULL until a ROM is configured. The caller must wait for
-`smw_ios_game_netplay_ready()` before starting a two-player rollback session.
+into `RtlRunFrame`. In the co-op build, startup now mirrors desktop preparation:
+it applies `assets/patches/smw_coop.ips` to a private copy of the verified stock
+ROM before machine boot, then selects `saves/ips-coop` before co-op storage
+preparation. The selected ROM buffer remains owned by the document-picker
+caller; the patched allocation is retained for the machine lifetime.
+
+Once a netplay session is started, the descriptor stages the local seat, uses
+the framework's real admission/published-input/finish-frame path, and reports
+transport stalls without advancing simulation. It also registers a complete
+rollback replay callback that runs the SMW raster/IRQ pass with pixels
+suppressed. The game's existing `state_save_extra`, `state_load_extra`,
+snapshot identity and preflight hooks remain the source of truth for co-op
+rollback state. The native app must call `smw_ios_game_configure()` with the
+selected ROM before asking `snesrecomp_ios_game()` for the descriptor; the
+descriptor intentionally returns NULL until a ROM is configured. The caller
+must wait for `smw_ios_game_netplay_ready()` before starting a two-player
+rollback session.
+
+The IPS/save-root startup contract is checked by
+`tools/test_ios_coop_startup.py` in the native co-op CI workflow. This is a
+source-order/ownership regression check; a ROM-backed boot with the verified
+ROM and packaged IPS asset is still required to validate the patch and save
+files at runtime.
 
 Current status: **no Xcode project or iOS app target exists yet**. The checked-in
 configuration files define the intended target settings, but they are not
@@ -58,13 +71,13 @@ rebuild and reinstall from Xcode when it expires.
 
 This repository currently builds a desktop-oriented C/C++ executable through
 CMake. The settings above do not create an iOS app bundle, launch screen,
-native lifecycle, or IPA. The next required engineering step is to add the UIKit/Metal host and Xcode
-app target, connect its ROM document picker and lifecycle to
-`smw_ios_game_configure()` and `snesrecomp_ios_host_start()` (the current SDL
-callback entry has no ROM-picker integration and therefore cannot launch the
-configured game by itself), then implement
-native rendering/audio and the actual iOS netplay transport/session lifecycle
-before building and testing on physical iPads.
+native lifecycle, or IPA. The next required engineering step is to add the
+UIKit/Metal host and Xcode app target, connect its ROM document picker and
+lifecycle to `smw_ios_game_configure()` and `snesrecomp_ios_host_start()`
+(the current SDL callback entry has no ROM-picker integration and therefore
+cannot launch the configured game by itself), then implement native
+rendering/audio and the actual iOS netplay transport/session lifecycle before
+building and testing on physical iPads.
 
 ## Do not commit
 
