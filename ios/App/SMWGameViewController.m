@@ -188,6 +188,8 @@ static int16_t g_smwAudioScratch[8192 * 2];
     [control addTarget:self action:@selector(touchControlUp:)
        forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside |
                         UIControlEventTouchCancel | UIControlEventTouchDragExit];
+    [control addTarget:self action:@selector(touchControlDown:)
+       forControlEvents:UIControlEventTouchDragEnter];
     [self.view addSubview:control];
     [self.touchButtons addObject:control];
   }
@@ -294,10 +296,14 @@ static int16_t g_smwAudioScratch[8192 * 2];
     if (gamepad.buttonY.isPressed) mask |= 1u << 1;
     if (gamepad.buttonOptions.isPressed) mask |= 1u << 2;
     if (gamepad.buttonMenu.isPressed) mask |= 1u << 3;
-    if (gamepad.dpad.up.isPressed) mask |= 1u << 4;
-    if (gamepad.dpad.down.isPressed) mask |= 1u << 5;
-    if (gamepad.dpad.left.isPressed) mask |= 1u << 6;
-    if (gamepad.dpad.right.isPressed) mask |= 1u << 7;
+    /* Digital D-pad and left stick share the SNES direction bits. A
+     * conservative dead zone avoids accidental movement from stick drift. */
+    const float stickX = gamepad.leftThumbstick.xAxis.value;
+    const float stickY = gamepad.leftThumbstick.yAxis.value;
+    if (gamepad.dpad.up.isPressed || stickY > 0.45f) mask |= 1u << 4;
+    if (gamepad.dpad.down.isPressed || stickY < -0.45f) mask |= 1u << 5;
+    if (gamepad.dpad.left.isPressed || stickX < -0.45f) mask |= 1u << 6;
+    if (gamepad.dpad.right.isPressed || stickX > 0.45f) mask |= 1u << 7;
     if (gamepad.buttonA.isPressed) mask |= 1u << 8;
     if (gamepad.buttonX.isPressed) mask |= 1u << 9;
     if (gamepad.leftShoulder.isPressed) mask |= 1u << 10;
