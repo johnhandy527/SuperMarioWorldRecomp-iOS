@@ -96,7 +96,7 @@ static void SMWUIKitFrameCallback(void *context, const uint8_t *pixels,
         [self.openButton.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
         [self.gameImageView.topAnchor constraintEqualToAnchor:self.openButton.bottomAnchor constant:12],
         [self.gameImageView.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
-        [self.gameImageView.widthAnchor constraintLessThanOrEqualToAnchor:self.view.widthAnchor multiplier:0.60],
+        [self.gameImageView.widthAnchor constraintEqualToAnchor:self.view.widthAnchor multiplier:0.35],
         [self.gameImageView.heightAnchor constraintLessThanOrEqualToAnchor:self.view.heightAnchor multiplier:0.42],
         [self.gameImageView.widthAnchor constraintEqualToAnchor:self.gameImageView.heightAnchor multiplier:256.0/224.0],
         [p1.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:12],
@@ -191,7 +191,7 @@ static void SMWUIKitFrameCallback(void *context, const uint8_t *pixels,
     self.romData = data; /* Keep the caller-owned ROM bytes alive for the machine lifetime. */
     self.hostStarted = YES;
     self.openButton.enabled = NO;
-    self.statusLabel.text = @"Game engine started. Touch controls are active. Native video and audio presentation still require their platform integration.";
+    self.statusLabel.text = @"Game running with native video and two-player touch controls. Audio and external controller support are not yet connected.";
     self.displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(displayTick:)];
     self.displayLink.preferredFramesPerSecond = 60;
     [self.displayLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
