@@ -42,6 +42,21 @@ enum {
 @property(nonatomic, strong) NSMutableArray<GCController *> *connectedControllers;
 @property(nonatomic, strong) SMWAudioOutput *audioOutput;
 @property(nonatomic) BOOL hostStarted;
+- (void)showOnlineMenu;
+- (void)promptLobbyConnect;
+- (void)promptHostRoom;
+- (void)showLobbyRooms;
+- (void)promptJoinRoom:(SmwIOSLobbyRoom)room;
+- (void)promptJoinByCode;
+- (void)toggleLobbyReady;
+- (void)startLobbyMatch;
+- (void)leaveLobbyRoom;
+- (void)updateLobbyControls;
+- (void)renderFramePixels:(const uint8_t *)pixels pitch:(size_t)pitch width:(int)width height:(int)height;
+@end
+
+@implementation SMWGameViewController
+
 - (void)showOnlineMenu {
     SmwIOSLobbySnapshot snapshot;
     smw_ios_lobby_snapshot(&snapshot);
@@ -224,16 +239,13 @@ enum {
     }
 }
 
-- (void)renderFramePixels:(const uint8_t *)pixels pitch:(size_t)pitch width:(int)width height:(int)height;
-@end
+
 
 static void SMWUIKitFrameCallback(void *context, const uint8_t *pixels,
                                   size_t pitch, int width, int height) {
     SMWGameViewController *controller = (__bridge SMWGameViewController *)context;
     [controller renderFramePixels:pixels pitch:pitch width:width height:height];
 }
-
-@implementation SMWGameViewController
 
 - (void)viewDidLoad {
     [super viewDidLoad];
