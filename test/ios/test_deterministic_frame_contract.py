@@ -12,7 +12,7 @@ class IOSFrameClockContractTests(unittest.TestCase):
     def test_live_and_rollback_share_the_same_raster_boundary(self):
         source = GAME.read_text(encoding="utf-8")
         self.assertIn("uint32_t simulation_tick;", source)
-        self.assertIn("static void smw_ios_complete_raster_frame(uint32_t frame)", source)
+        self.assertRegex(source, r"static void smw_ios_complete_raster_frame\(uint32_t frame,\s*uint16_t player1,\s*uint16_t player2\)")
         self.assertIn("smw_game_runtime_begin_sim_frame(frame);", source)
         self.assertIn("smw_game_runtime_end_sim_frame(NULL, frame);", source)
         self.assertIn("smw_game_runtime_after_frame();", source)
@@ -24,17 +24,17 @@ class IOSFrameClockContractTests(unittest.TestCase):
         self.assertIn("smw_game_runtime_end_sim_frame(NULL, frame);", source)
         self.assertIn("smw_game_runtime_after_frame();", source)
         self.assertIn("frame = snes_netplay_sim_tick();", source)
-        self.assertIn("smw_ios_complete_raster_frame(frame);", source)
+        self.assertIn("smw_ios_complete_raster_frame(frame, (uint16_t)player1, (uint16_t)player2);", source)
 
     def test_stalled_frames_do_not_consume_a_tick(self):
         source = GAME.read_text(encoding="utf-8")
         admit = source.index("if (!snes_netplay_poll_admit())")
         stall = source.index("return SNES_IOS_FRAME_STALLED;", admit)
-        complete = source.index("smw_ios_complete_raster_frame(frame);", admit)
+        complete = source.index("smw_ios_complete_raster_frame(frame, (uint16_t)player1, (uint16_t)player2);", admit)
         self.assertLess(stall, complete)
         offline = source.index("if (!snesrecomp_host_engine_run_frame(word))")
         offline_stall = source.index("return SNES_IOS_FRAME_STALLED;", offline)
-        offline_complete = source.index("smw_ios_complete_raster_frame(frame);", offline)
+        offline_complete = source.index("smw_ios_complete_raster_frame(frame, (uint16_t)player1, (uint16_t)player2);", offline)
         self.assertLess(offline_stall, offline_complete)
         self.assertIn("ctx->simulation_tick = frame + 1u;", source)
 

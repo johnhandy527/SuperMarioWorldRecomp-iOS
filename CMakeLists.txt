@@ -144,11 +144,19 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     # Build the actual UIKit application bundle in the same Xcode project as
     # the native game archive. The desktop executable path below is unchanged.
     enable_language(OBJC)
-    add_executable(SMWRecompIOS MACOSX_BUNDLE
+    set(SMW_IOS_APP_SOURCES
         ios/App/main.m
         ios/App/SMWAppDelegate.m
         ios/App/SMWGameViewController.m
         ios/Renderer/SMWMetalRenderer.m)
+    # The UIKit application uses CryptoKit through Swift and is generated only
+    # by Xcode. Ninja is also used by the native static-target contract job;
+    # avoid probing Swift with an iPhoneOS SDK but a macOS try-compile target.
+    if(CMAKE_GENERATOR STREQUAL "Xcode")
+        enable_language(Swift)
+        list(APPEND SMW_IOS_APP_SOURCES ios/App/SMWOfficialRecordApple.swift)
+    endif()
+    add_executable(SMWRecompIOS MACOSX_BUNDLE ${SMW_IOS_APP_SOURCES})
     target_include_directories(SMWRecompIOS PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/ios"
         "${CMAKE_CURRENT_SOURCE_DIR}/ios/Renderer"
@@ -175,6 +183,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     set_target_properties(SMWRecompIOS PROPERTIES
         MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/ios/Info.plist"
         XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "com.example.smwrecomp.ios"
+        XCODE_ATTRIBUTE_SWIFT_VERSION "5.0"
         XCODE_ATTRIBUTE_PRODUCT_NAME "Super Mario World Recomp"
         XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2"
         XCODE_ATTRIBUTE_SUPPORTS_MACCATALYST "NO"
