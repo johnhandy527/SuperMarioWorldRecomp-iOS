@@ -160,12 +160,14 @@ int main(void) {
   /* A pipe/door room transition must not restart or discard the clock. */
   SmwTimeTrialResetRun();
   frame(900, 0x14, 0, 0, 0x2d, 1);
+  SmwTimeTrialReplayRecordFrame(0x001, 0x002, 300, 400, 0, 0);
   sublevel_frame(905, 0x0f, 0x2d, 1);
   sublevel_frame(908, 0x12, 0x2d, 1);
   sublevel_frame(910, 0x14, 0x2d, 1);
   assert(SmwTimeTrialRunning());
   assert(SmwTimeTrialElapsedFrames() == 11);
   frame(919, 0x14, 1, 0, 0x2d, 1);
+  SmwTimeTrialReplayRecordFrame(0x003, 0x004, 320, 410, 0, 0);
   assert(SmwTimeTrialElapsedFrames() == 20);
   SmwTimeTrialEndFrame();
   assert(SmwTimeTrialBestFrames() == 20);
