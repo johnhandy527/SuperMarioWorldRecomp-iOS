@@ -18,12 +18,13 @@ fi
 # The generated AOT game code is intentionally not committed. Generate it
 # from the user's verified stock ROM unless a current build-ios/generated tree
 # already exists. The title recipe applies the committed co-op image overlay.
-if [ ! -f "$GENERATED_DIR/dispatch_v2.c" ]; then
-  if [ -z "${ROM_PATH:-}" ] || [ ! -f "$ROM_PATH" ]; then
-    echo "Set ROM_PATH to your verified stock Super Mario World .sfc/.smc ROM." >&2
-    echo "The ROM is used locally to generate the real game code; it is not copied into the app bundle or committed." >&2
+if [ -n "${ROM_PATH:-}" ]; then
+  if [ ! -f "$ROM_PATH" ]; then
+    echo "ROM_PATH does not exist: $ROM_PATH" >&2
     exit 2
   fi
+  # build_game.py hashes the ROM and recipe inputs, reusing only matching
+  # generated output and regenerating when the selected ROM/recipe changes.
   python3 "$ROOT/snesrecomp/tools/build_game.py" \
     --title "$ROOT" \
     --rom "$ROM_PATH" \
@@ -31,6 +32,10 @@ if [ ! -f "$GENERATED_DIR/dispatch_v2.c" ]; then
     --cache "$CACHE_DIR" \
     --metadata title-coop.json \
     --generate-only
+elif [ ! -f "$GENERATED_DIR/dispatch_v2.c" ]; then
+  echo "Set ROM_PATH to your verified stock Super Mario World .sfc/.smc ROM." >&2
+  echo "Alternatively, provide a current ROM-matched build-ios/generated directory." >&2
+  exit 2
 fi
 
 if [ ! -f "$GENERATED_DIR/dispatch_v2.c" ]; then
