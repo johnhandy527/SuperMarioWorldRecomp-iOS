@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+"""Source contract for the native UIKit/Xcode iPad app target."""
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def read(path: str) -> str:
+    return (ROOT / path).read_text(encoding="utf-8")
+
+
+def before(source: str, first: str, second: str) -> None:
+    assert source.index(first) < source.index(second), f"{first!r} must precede {second!r}"
+
+
+def main() -> None:
+    cmake = read("CMakeLists.txt")
+    app = read("ios/App/SMWGameViewController.m")
+    delegate = read("ios/App/SMWAppDelegate.m")
+    descriptor = read("src/ios/smw_ios_game.c")
+    build = read("ios/build_xcode.sh")
+    info = read("ios/App/Info.plist")
+    framework_cmake = read("snesrecomp/cmake/SnesGame.cmake")
+    framework_host = read("snesrecomp/runner/runner.cmake")
+
+    assert 'if(CMAKE_SYSTEM_NAME STREQUAL "iOS")' in cmake
+    assert "snesrecomp_add_ios_game(${SMW_TARGET}" in cmake
+    assert 'add_executable(${SMW_IOS_APP_TARGET} MACOSX_BUNDLE' in cmake
+    assert "SuperMarioWorldCoopIPad" in cmake
+    assert "SMW_COOP_BUILD=1" in cmake
+    assert "snesrecomp_add_game(${SMW_TARGET} TIER2" in cmake
+    assert "TARGET_BUNDLE_CONTENT_DIR" in cmake
+    assert "assets/patches/smw_coop.ips" in cmake
+    assert "snesrecomp_add_ios_game" in framework_cmake
+    assert "snesrecomp_target_content_packs(${target})" in framework_cmake
+    assert "snesrecomp_target_ios_native_host(${target})" in framework_cmake
+    assert "function(snesrecomp_target_ios_native_host target)" in framework_host
+
+    assert "UIApplicationMain" in read("ios/App/main.m")
+    assert "SMWGameViewController" in delegate
+    assert "UIDocumentPickerViewController" in app
+    assert 'isEqualToString:@"sfc"' in app and 'isEqualToString:@"smc"' in app
+    assert "smw_ios_game_configure" in app
+    assert "snesrecomp_ios_host_start" in app
+    assert "snesrecomp_ios_host_iterate" in app
+    assert "snesrecomp_ios_host_set_touch" in app
+    assert "UIApplicationWillResignActiveNotification" in app
+    assert "UIApplicationDidBecomeActiveNotification" in app
+    assert "smw_ios_game_set_frame_callback" in app
+    assert "gameImageView.image" in app
+    assert "PpuBeginDrawing" in descriptor
+    assert ".present = smw_ios_present_frame" in descriptor
+    assert "smw_falcon_presentation_present" in descriptor
+
+    before(app, "smw_ios_game_set_frame_callback", "smw_ios_game_configure")
+    before(app, "smw_ios_game_configure", "snesrecomp_ios_host_start")
+    before(descriptor, "smw_ios_prepare_persistent_save_root()", "snesrecomp_host_engine_boot(")
+    assert "CFBundlePackageType" in info and "<string>APPL</string>" in info
+    assert "-G Xcode" in build and "xcodebuild" in build and "devicectl device install app" in build
+
+    print("Native UIKit/Xcode app target source contract: OK")
+
+
+if __name__ == "__main__":
+    main()
