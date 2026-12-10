@@ -5,6 +5,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+
 #include "common_cpu_infra.h"
 #include "common_rtl.h"
 #include "desktop/host_engine.h"
@@ -73,6 +77,64 @@ static void smw_ios_rollback_frame(uint32_t input_word, uint32_t tick) {
 }
 #endif
 
+#ifdef SMW_COOP_BUILD
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+/* iOS app bundles are read-only. Keep SRAM, co-op metadata, and savestates
+ * in the app container's persistent Application Support directory. This
+ * runs before SnesInit so the initial SRAM read uses the same root. */
+static int smw_ios_prepare_persistent_save_root(void) {
+  const char *home = getenv("HOME");
+  char base[RTL_SAVE_ROOT_MAX];
+  char probe[RTL_SAVE_PATH_MAX];
+  if (!home || home[0] != '/' ||
+      snprintf(base, sizeof(base),
+               "%s/Library/Application Support/SuperMarioWorldCoop/saves",
+               home) >= (int)sizeof(base)) {
+    fprintf(stderr, "[SMW iOS] Could not resolve the app's persistent save directory\\n");
+    return 0;
+  }
+  if (!RtlSetSaveBaseRoot(base)) {
+    fprintf(stderr, "[SMW iOS] Could not configure the persistent save root\\n");
+    return 0;
+  }
+  RtlSetSaveRoot("saves/ips-coop");
+  if (strncmp(RtlSaveRoot(), base, strlen(base)) != 0 ||
+      strstr(RtlSaveRoot(), "/ips-coop") == NULL) {
+    fprintf(stderr, "[SMW iOS] Co-op save root escaped the app data directory\\n");
+    return 0;
+  }
+  RtlEnsureSaveDir();
+  if (snprintf(probe, sizeof(probe), "%s/.ios_write_probe", RtlSaveRoot()) >=
+      (int)sizeof(probe)) {
+    fprintf(stderr, "[SMW iOS] Persistent save probe path is too long\\n");
+    return 0;
+  }
+  FILE *file = fopen(probe, "wb");
+  if (!file) {
+    fprintf(stderr, "[SMW iOS] Persistent save directory is not writable: %s\\n",
+            RtlSaveRoot());
+    return 0;
+  }
+  int ok = fclose(file) == 0;
+  remove(probe);
+  if (!ok) {
+    fprintf(stderr, "[SMW iOS] Could not close persistent save probe\\n");
+    return 0;
+  }
+  fprintf(stderr, "[SMW iOS] Persistent co-op saves: %s\\n", RtlSaveRoot());
+  return 1;
+}
+#else
+static int smw_ios_prepare_persistent_save_root(void) {
+  /* Non-iOS builds retain the established desktop-relative save policy. */
+  if (!strcmp(RtlSaveRoot(), "saves"))
+    RtlSetSaveRoot("saves/ips-coop");
+  RtlEnsureSaveDir();
+  return RtlSaveRoot()[0] != '\\0';
+}
+#endif
+#endif
+
 static int smw_ios_start(void *opaque) {
   SmwIOSGameContext *ctx = (SmwIOSGameContext *)opaque;
   if (!ctx || !ctx->rom || !ctx->rom_size || !ctx->rom_path[0] || ctx->started || ctx->boot_attempted)
@@ -129,6 +191,13 @@ static int smw_ios_start(void *opaque) {
   smw_fire_stream_init(g_ram, ctx->rom, ctx->rom_size);
 #endif
 
+  /* Establish and probe the writable persistent root before SnesInit,
+   * initial SRAM access, or co-op storage discovery. */
+#ifdef SMW_COOP_BUILD
+  if (!smw_ios_prepare_persistent_save_root())
+    return -1;
+#endif
+
   /* This is the dedicated two-player iOS build: activate the same native SMW
    * co-op runtime that the desktop plugin activates before machine startup. */
   SmwCoopEnable(true);
@@ -142,15 +211,6 @@ static int smw_ios_start(void *opaque) {
     return -1;
   }
   ctx->started = 1;
-
-  /* Match desktop ready(): choose the isolated co-op save namespace before
-   * any co-op storage discovery, SRAM read, or player-count selection. */
-#ifdef SMW_COOP_BUILD
-  if (!strcmp(RtlSaveRoot(), "saves")) {
-    RtlSetSaveRoot("saves/ips-coop");
-    RtlEnsureSaveDir();
-  }
-#endif
 
   /* These are the same title hooks used by the desktop game's ready()
    * callback. They install guest-side SMW instrumentation, not a desktop
