@@ -1,6 +1,6 @@
-// Shared settings for the iOS/iPadOS development app target.
-// Attach this file as the target's Base Configuration in Xcode once the
-// native iOS app target exists. No Apple Team ID or credentials belong here.
+// Default settings mirrored by the CMake-generated SuperMarioWorldCoopIPad
+// Xcode target. The target is configured by ios/build_xcode.sh; no Team ID or
+// signing credentials belong in this shared file.
 
 SDKROOT = iphoneos
 SUPPORTED_PLATFORMS = iphoneos iphonesimulator
@@ -13,9 +13,8 @@ CODE_SIGN_IDENTITY = Apple Development
 CODE_SIGNING_ALLOWED = YES
 CODE_SIGNING_REQUIRED = YES
 
-// Replace with an identifier you control before installing on a device.
+// Override locally with -DSMW_IOS_BUNDLE_IDENTIFIER=<your.unique.bundle.id>
+// when invoking ios/build_xcode.sh, or in Xcode Build Settings.
 PRODUCT_BUNDLE_IDENTIFIER = com.example.smwrecomp.ios
 
-// Deliberately omit DEVELOPMENT_TEAM and IPHONEOS_DEPLOYMENT_TARGET:
-// choose the signing team locally in Xcode and set the minimum OS only after
-// the engine/framework API availability audit.
+// Select your Personal Team in Xcode. Never commit DEVELOPMENT_TEAM.
