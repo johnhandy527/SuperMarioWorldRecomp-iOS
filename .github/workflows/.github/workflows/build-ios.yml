@@ -1,0 +1,248 @@
+name: Build iOS IPA
+
+# Needs generated/ from your own dump (make gen): none is in this repository.
+on:
+  push:
+    branches: [ build, ios-gpu-writewatch-test, ios-safe-input-watch-test ]
+  workflow_dispatch:
+    inputs:
+      ios_write_watch:
+        description: 'Experimental iOS guest-memory write tracking (compare graphics and performance)'
+        required: false
+        default: false
+        type: boolean
+      ios_diagnostics:
+        description: 'Temporary low-overhead CPU/GPU/thermal diagnostics for hunt testing'
+        required: false
+        default: false
+        type: boolean
+      ios_crash_symbols:
+        description: 'Keep the matching iOS dSYM artifact for symbolication of crash reports'
+        required: false
+        default: false
+        type: boolean
+
+env:
+  MOLTENVK_VER: v1.3.0
+  SDL3_TAG: release-3.4.18
+  SHADERC_TAG: v2026.4
+  FFMPEG_TAG: n9.0.2
+  IOS_MIN: "15.0"
+
+jobs:
+  build:
+    name: Build SMWRecomp for iOS / iPadOS
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # Each group of libraries has a cache of its own, saved as soon as it is built: a later failure doesn't build it again.
+      - name: Restore MoltenVK, SDL3, shaderc
+        id: cache-libs
+        uses: actions/cache/restore@v4
+        with:
+          path: deps-libs
+          key: ios-libs-macos-15-${{ env.MOLTENVK_VER }}-${{ env.SDL3_TAG }}-${{ env.SHADERC_TAG }}-${{ env.IOS_MIN }}
+
+      - name: Build MoltenVK, SDL3, shaderc
+        if: steps.cache-libs.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p deps-libs/lib deps-libs/include
+          NCPU=$(sysctl -n hw.ncpu)
+
+          echo "=== 1. Downloading MoltenVK for iOS ==="
+          curl -fL -o MoltenVK-ios.tar https://github.com/KhronosGroup/MoltenVK/releases/download/$MOLTENVK_VER/MoltenVK-ios.tar
+          tar -xf MoltenVK-ios.tar
+          cp MoltenVK/MoltenVK/static/MoltenVK.xcframework/ios-arm64/libMoltenVK.a deps-libs/lib/libMoltenVK.a
+          cp -r MoltenVK/MoltenVK/include/* deps-libs/include/
+          rm -rf MoltenVK MoltenVK-ios.tar
+
+          echo "=== 2. Building SDL3 for iOS ==="
+          git clone --depth 1 --branch $SDL3_TAG https://github.com/libsdl-org/SDL.git sdl3-src
+          cmake -S sdl3-src -B sdl3-build \
+            -DCMAKE_SYSTEM_NAME=iOS \
+            -DCMAKE_OSX_SYSROOT=iphoneos \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=$IOS_MIN \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=$PWD/sdl3-install \
+            -DSDL_STATIC=ON \
+            -DSDL_SHARED=OFF \
+            -DSDL_TESTS=OFF \
+            -DSDL_TEST_LIBRARY=OFF
+          cmake --build sdl3-build --target install --config Release -j$NCPU
+          cp sdl3-install/lib/libSDL3.a deps-libs/lib/libSDL3.a
+          cp -r sdl3-install/include/* deps-libs/include/
+          rm -rf sdl3-src sdl3-build sdl3-install
+
+          echo "=== 3. Building shaderc for iOS ==="
+          git clone --depth 1 --branch $SHADERC_TAG https://github.com/google/shaderc.git shaderc-src
+          cd shaderc-src
+          python3 utils/git-sync-deps
+          cmake -B build \
+            -DCMAKE_SYSTEM_NAME=iOS \
+            -DCMAKE_OSX_SYSROOT=iphoneos \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=$IOS_MIN \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DSHADERC_SKIP_TESTS=ON \
+            -DSHADERC_SKIP_EXAMPLES=ON \
+            -DSHADERC_SKIP_COPYRIGHT_CHECK=ON
+          cmake --build build --target shaderc_combined --config Release -j$NCPU
+          find build -name "libshaderc_combined.a" -exec cp {} ../deps-libs/lib/libshaderc_combined.a \;
+          cp -r libshaderc/include/* ../deps-libs/include/
+          cd ..
+          rm -rf shaderc-src
+          ls -lh deps-libs/lib/
+
+      - name: Save MoltenVK, SDL3, shaderc
+        if: steps.cache-libs.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: deps-libs
+          key: ios-libs-macos-15-${{ env.MOLTENVK_VER }}-${{ env.SDL3_TAG }}-${{ env.SHADERC_TAG }}-${{ env.IOS_MIN }}
+
+      - name: Restore FFmpeg
+        id: cache-ffmpeg
+        uses: actions/cache/restore@v4
+        with:
+          path: deps-ffmpeg
+          key: ios-ffmpeg-macos-15-${{ env.FFMPEG_TAG }}-${{ env.IOS_MIN }}
+
+      # (the movies' MP4s, H.264 and AAC: the Makefile's FFMPEG_CONF, cross-compiled as android/android.mk does)
+      - name: Build FFmpeg
+        if: steps.cache-ffmpeg.outputs.cache-hit != 'true'
+        run: |
+          NCPU=$(sysctl -n hw.ncpu)
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          FLAGS="-target arm64-apple-ios$IOS_MIN -isysroot $SDK"
+          git clone --depth 1 --branch $FFMPEG_TAG https://github.com/FFmpeg/FFmpeg.git ffmpeg-src
+          cd ffmpeg-src
+          ./configure --prefix=$GITHUB_WORKSPACE/deps-ffmpeg \
+            --disable-everything --disable-programs --disable-doc --disable-network --disable-autodetect \
+            --disable-debug --disable-avdevice --disable-avfilter --disable-swscale --disable-swresample \
+            --enable-static --disable-shared --enable-protocol=file --enable-demuxer=mov \
+            --enable-parser=h264,aac --enable-decoder=h264,aac \
+            --enable-cross-compile --target-os=darwin --arch=aarch64 --disable-asm --enable-pic \
+            --cc="xcrun --sdk iphoneos clang" --cxx="xcrun --sdk iphoneos clang++" \
+            --extra-cflags="$FLAGS" --extra-ldflags="$FLAGS" --host-cc=clang \
+            || { tail -40 ffbuild/config.log; exit 1; }
+          make -j$NCPU install
+          cd ..
+          rm -rf ffmpeg-src
+          ls -lh deps-ffmpeg/lib/
+
+      - name: Save FFmpeg
+        if: steps.cache-ffmpeg.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: deps-ffmpeg
+          key: ios-ffmpeg-macos-15-${{ env.FFMPEG_TAG }}-${{ env.IOS_MIN }}
+
+      - name: Collect the libraries
+        run: |
+          mkdir -p deps
+          cp -R deps-libs/* deps/
+          cp -R deps-ffmpeg/lib deps-ffmpeg/include deps/
+
+      # Khorne's iOS Makefile builds the pinned zstd source as a static library.
+      - name: Fetch zstd source
+        run: |
+          curl -fL -o third_party/zstd/zstd-1.5.7.tar.gz https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz
+          echo "eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3  third_party/zstd/zstd-1.5.7.tar.gz" | shasum -a 256 -c -
+
+      # The game code's objects: their sources are newer after a checkout, so they are touched once restored.
+      - name: Restore game code objects
+        id: cache-gen
+        uses: actions/cache/restore@v4
+        with:
+          path: obj/gen
+          key: ios-gen-o2-${{ hashFiles('generated/**', 'runtime/cpu.h', 'runtime/vfp.h', 'runtime/neon_rt.h', 'runtime/gamelib.h') }}
+
+      - name: Build SMWRecomp iOS binary
+        run: |
+          [ -d obj/gen ] && find obj/gen -name '*.o' -exec touch {} +
+          NCPU=$(sysctl -n hw.ncpu)
+          DIAG=${{ github.event_name == 'workflow_dispatch' && inputs.ios_diagnostics && '1' || '0' }}
+          WRITE_WATCH=0
+          [ "$GITHUB_REF_NAME" = "ios-gpu-writewatch-test" ] && WRITE_WATCH=1
+          [ "$GITHUB_REF_NAME" = "ios-safe-input-watch-test" ] && DIAG=1
+          [ "${{ github.event_name == 'workflow_dispatch' && inputs.ios_write_watch }}" = "true" ] && WRITE_WATCH=1
+          SUFFIX=-ios
+          [ "$DIAG" = 1 ] && SUFFIX=-ios-diagnostic
+          [ "$WRITE_WATCH" = 1 ] && SUFFIX=-ios-write-watch-test
+          [ "$GITHUB_REF_NAME" = "ios-safe-input-watch-test" ] && SUFFIX=-ios-crash-diagnostic
+          make -j$NCPU DEPS=deps GENOPT=-O2 IOS_VK_STATS=$DIAG IOS_DIAG=$DIAG IOS_WRITE_WATCH=$WRITE_WATCH VERSION="$(git log -1 --format=%s | sed -n 's/^Build //p')$SUFFIX"
+          file build/MHGURecomp
+
+      - name: Generate dSYM for crash symbolication
+        if: github.ref_name == 'ios-safe-input-watch-test' || (github.event_name == 'workflow_dispatch' && inputs.ios_crash_symbols)
+        run: |
+          xcrun dsymutil build/SMWRecomp -o SMWRecomp.dSYM
+          BIN_UUID=$(dwarfdump --uuid build/SMWRecomp | awk 'NR == 1 { print $2 }')
+          DSYM_UUID=$(dwarfdump --uuid MHGURecomp.dSYM | awk 'NR == 1 { print $2 }')
+          echo "SMWRecomp binary UUID: $BIN_UUID"
+          echo "SMWRecomp dSYM UUID:   $DSYM_UUID"
+          test -n "$BIN_UUID" && test "$BIN_UUID" = "$DSYM_UUID"
+
+      - name: Save game code objects
+        if: always() && steps.cache-gen.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: obj/gen
+          key: ios-gen-o2-${{ hashFiles('generated/**', 'runtime/cpu.h', 'runtime/vfp.h', 'runtime/neon_rt.h', 'runtime/gamelib.h') }}
+
+      - name: Package .app and .ipa bundle
+        run: |
+          APP_DIR="Payload/SMWRecomp.app"
+          mkdir -p "$APP_DIR"
+
+          # Copy main executable
+          cp build/SMWRecomp "$APP_DIR/SMWRecomp"
+
+          # Copy plists, icons and the recorded pipelines (runtime/nvn/vulkan/exec.c plist_load: beside the executable)
+          cp ios/Info.plist "$APP_DIR/Info.plist"
+          cp ios/Entitlements.plist "$APP_DIR/Entitlements.plist"
+          sips -s format png -z 152 152 ios/GameIcon.jpg --out "$RUNNER_TEMP/SMWiOSRecompIcon.png" >/dev/null
+          cp "$RUNNER_TEMP/SMWiOSRecompIcon.png" "$APP_DIR/Icon.png"
+          cp "$RUNNER_TEMP/SMWiOSRecompIcon.png" "$APP_DIR/AppIcon60x60@2x.png"
+          cp "$RUNNER_TEMP/SMWiOSRecompIcon.png" "$APP_DIR/AppIcon76x76@2x~ipad.png"
+          cp extras/pipelines.list "$APP_DIR/pipelines.list"
+
+          # Strip debug symbols to optimize size
+          xcrun strip -S "$APP_DIR/SMWRecomp"
+
+          # Clear extended attributes before signing
+          xattr -cr "$APP_DIR" 2>/dev/null || true
+
+          # Ad-hoc sign ONLY the inner executable with increased-memory-limit entitlement
+          # (Sideloaders read entitlements from the binary and re-sign the whole .app bundle on-device.)
+          codesign --force --sign - --entitlements ios/Entitlements.plist "$APP_DIR/SMWRecomp"
+
+          # Verify binary signature and entitlements
+          codesign -dvvv --entitlements :- "$APP_DIR/SMWRecomp"
+
+          # Remove bundle-level _CodeSignature so sideloaders can cleanly sign on-device
+          rm -rf "$APP_DIR/_CodeSignature"
+
+          # Create IPA archive
+          zip -r9 SMWRecomp.ipa Payload
+          ls -lh SMWRecomp.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SMWRecomp-iOS-ipa
+          path: SMWRecomp.ipa
+          retention-days: 3
+
+      - name: Upload matching iOS dSYM artifact
+        if: github.ref_name == 'ios-safe-input-watch-test' || (github.event_name == 'workflow_dispatch' && inputs.ios_crash_symbols)
+        uses: actions/upload-artifact@v4
+        with:
+          name: SMWRecomp-iOS-dSYM
+          path: SMWRecomp.dSYM
+          retention-days: 14
+          if-no-files-found: error
