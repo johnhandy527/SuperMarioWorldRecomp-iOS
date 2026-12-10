@@ -34,19 +34,26 @@ Initialize the pinned submodules and run:
 
 ```sh
 git submodule update --init --recursive
-SMW_IOS_BUNDLE_IDENTIFIER=com.yourcompany.smwcoop sh ios/build_xcode.sh
+ROM_PATH=/path/to/verified-super-mario-world.sfc \
+SMW_IOS_BUNDLE_IDENTIFIER=com.yourcompany.smwcoop \
+sh ios/build_xcode.sh
 ```
 
-This generates `build-ios/SuperMarioWorldCoopIPad.xcodeproj` and builds the
-iOS app target with Xcode. Open that project in Xcode, select the connected
-iPad, choose your Apple Personal Team under Signing & Capabilities, and run
-the `SuperMarioWorldCoopIPad` scheme.
+If `build-ios/generated/dispatch_v2.c` is absent, the script first uses the
+verified stock ROM at `ROM_PATH` with `title-coop.json` to generate the real
+AOT game code and apply the recipe's co-op image overlay. The ROM remains local;
+it is not committed or copied into the app bundle. The script then generates
+`build-ios/SuperMarioWorldCoopIPad.xcodeproj` and builds the iOS app target
+with Xcode. Open that project in Xcode, select the connected iPad, choose your
+Apple Personal Team under Signing & Capabilities, and run the
+`SuperMarioWorldCoopIPad` scheme.
 
 The script can also sign, install, and launch through Xcode's command-line
 tools when the Mac already has the Apple account configured and these local
 environment variables are set:
 
 ```sh
+ROM_PATH=/path/to/verified-super-mario-world.sfc \
 SMW_IOS_BUNDLE_IDENTIFIER=com.yourcompany.smwcoop \
 DEVELOPMENT_TEAM=YOUR_PERSONAL_TEAM_ID \
 DEVICE_UDID=YOUR_IPAD_UDID \
