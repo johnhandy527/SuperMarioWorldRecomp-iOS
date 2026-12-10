@@ -305,15 +305,20 @@ static void start_run(uint32_t frame, uint8_t level, unsigned players) {
   bool replay_session = s_replay_session;
   bool replay_playing = s_playback;
   size_t replay_index = s_playback_index;
+  uint8_t roster = players == 2 ? 2 : 1;
+  bool replay_matches = replay_session && level == s_ghost_level &&
+      roster == s_ghost_players;
   load_best_times();
   clear_run();
-  if (replay_session) {
+  if (replay_matches) {
     s_replay_session = true;
     s_playback = replay_playing;
-    /* The level-entry transition has already consumed the first recorded
-     * frame before the post-frame timer detects level mode. Resume at the
-     * next sample so the ghost and injected inputs stay frame-aligned. */
-    s_playback_index = replay_index == 0 ? 1u : replay_index;
+    /* The entry-frame input is injected before simulation advances. */
+    s_playback_index = replay_index;
+  } else {
+    s_replay_session = false;
+    s_playback = false;
+    s_playback_index = 0;
   }
   s_run.started = true;
   s_run.level = level;
@@ -347,7 +352,7 @@ void SmwTimeTrialResetRun(void) { clear_run(); }
 
 void SmwTimeTrialBeginFrame(uint32_t frame, unsigned game_mode, bool paused,
     uint8_t goal_timer, uint8_t keyhole_timer, uint8_t level_id,
-    unsigned players) {
+    uint8_t sublevel_count, unsigned players) {
   (void)paused; /* Pause frames remain part of the elapsed simulation time. */
   if (!s_enabled) return;
 
@@ -361,14 +366,16 @@ void SmwTimeTrialBeginFrame(uint32_t frame, unsigned game_mode, bool paused,
     s_run.saw_level_exit = false;
 
   if (game_mode != 0x14) {
+    bool sublevel_load = game_mode >= 0x0f && game_mode <= 0x13 &&
+        sublevel_count != 0;
     if (s_run.started && s_run.finished) {
       if (!s_run.saw_level_exit) {
         s_run.saw_level_exit = true;
         s_run.exit_frame = frame;
       }
       if (!s_playback) s_replay_session = false;
-    } else if (s_run.started) {
-      /* Dying, abandoning, or returning to the overworld is not a result. */
+    } else if (s_run.started && !sublevel_load) {
+      /* Keep the clock alive through in-level pipe/door room loading. */
       clear_run();
     }
     return;
@@ -406,16 +413,11 @@ void SmwTimeTrialEndFrame(void) {
   uint32_t elapsed = SmwTimeTrialElapsedFrames();
   uint32_t *best = &s_best[s_run.level][player_index];
   if (!*best || elapsed < *best) {
-    *best = elapsed;
-    save_best_times();
-    if (!save_best_replay()) {
-      char path[1024];
-      if (replay_path(path, sizeof(path), s_run.level, s_run.players, NULL))
-        (void)remove(path);
-      free(s_ghost);
-      s_ghost = NULL;
-      s_ghost_count = 0;
-      s_ghost_loaded = false;
+    /* Preserve the previous valid replay if recording or replacement fails.
+     * Commit the corresponding best time only after the new replay is durable. */
+    if (save_best_replay()) {
+      *best = elapsed;
+      save_best_times();
     }
   }
 }
@@ -490,9 +492,17 @@ bool SmwTimeTrialReplayStart(uint8_t level, unsigned players) {
 
 bool SmwTimeTrialReplayNext(uint8_t level, unsigned players,
     uint16_t *player1, uint16_t *player2) {
-  if (!s_playback || level != s_ghost_level ||
-      (players == 2 ? 2u : 1u) != s_ghost_players ||
-      s_playback_index >= s_ghost_count) {
+  if (!s_playback) return false;
+  if (level != s_ghost_level ||
+      (players == 2 ? 2u : 1u) != s_ghost_players) {
+    /* A different level/roster cancels the armed replay as a whole, so it
+     * cannot suppress a legitimate personal-best recording. */
+    s_playback = false;
+    s_replay_session = false;
+    s_playback_index = 0;
+    return false;
+  }
+  if (s_playback_index >= s_ghost_count) {
     s_playback = false;
     return false;
   }
