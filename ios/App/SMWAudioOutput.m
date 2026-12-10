@@ -39,6 +39,32 @@ static OSStatus SMWAudioRender(void *context,
 
 @implementation SMWAudioOutput
 
+- (instancetype)init {
+    self = [super init];
+    if (self) {
+        [[NSNotificationCenter defaultCenter] addObserver:self
+            selector:@selector(handleAudioInterruption:)
+            name:AVAudioSessionInterruptionNotification
+            object:AVAudioSession.sharedInstance];
+    }
+    return self;
+}
+
+- (void)handleAudioInterruption:(NSNotification *)notification {
+    NSNumber *typeValue = notification.userInfo[AVAudioSessionInterruptionTypeKey];
+    if (typeValue.unsignedIntegerValue == AVAudioSessionInterruptionTypeBegan) {
+        [self stop];
+        return;
+    }
+    NSNumber *optionsValue = notification.userInfo[AVAudioSessionInterruptionOptionKey];
+    if (typeValue.unsignedIntegerValue == AVAudioSessionInterruptionTypeEnded &&
+        (optionsValue.unsignedIntegerValue & AVAudioSessionInterruptionOptionShouldResume)) {
+        NSError *resumeError = nil;
+        if (![self start:&resumeError])
+            NSLog(@"[SMW iOS] Audio interruption resume failed: %@", resumeError);
+    }
+}
+
 - (BOOL)start:(NSError **)error {
     if (self.running) return YES;
 
@@ -122,6 +148,7 @@ static OSStatus SMWAudioRender(void *context,
 }
 
 - (void)dealloc {
+    [[NSNotificationCenter defaultCenter] removeObserver:self];
     [self stop];
 }
 
