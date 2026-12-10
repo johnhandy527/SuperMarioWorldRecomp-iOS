@@ -29,15 +29,22 @@ checks and simulator builds do not satisfy it.
 - [ ] Disconnect/reconnect each controller and verify the released seat clears.
 - [ ] Background and foreground the app; verify simulation pauses and resumes.
 
-## Online session gate (blocked until the native lobby/backend is integrated)
+## Lobby and session integration
 
-- [ ] Create a room from the iPad UI and join it from a second device.
-- [ ] Verify room identity, two player seats, ready state, and explicit start.
-- [ ] Verify both peers enter the same level with matching initial state digest.
-- [ ] Test Wi-Fi LAN and internet relay/ICE separately.
-- [ ] Inject latency and packet loss; record rollback depth and resimulation count.
-- [ ] Disconnect/reconnect and verify the session exits or recovers cleanly.
-- [ ] Verify no speculative frame is presented and no replayed audio is emitted.
+- [ ] Connect to the configured lobby service and confirm connecting, ready,
+      and disconnected states are reported accurately.
+- [ ] Create a room, refresh the room list, join by room ID, and handle a
+      password-protected room.
+- [ ] Confirm member names, seats, and readiness are reflected in the UIKit UI.
+- [ ] Confirm readiness changes are sent through the shared lobby client and
+      the host start action is disabled until the backend reports all ready.
+- [ ] Confirm the launch payload is consumed by the bridge and translated into
+      the shared netplay configuration.
+- [ ] Confirm the game simulation remains paused in the waiting room and
+      resumes only after the shared backend starts the session.
+- [ ] Exercise leave, disconnect, lobby connection loss, and peer transport
+      failure; confirm the UI reports the resulting state and releases the
+      waiting-room barrier.
 
 ## Run record
 
