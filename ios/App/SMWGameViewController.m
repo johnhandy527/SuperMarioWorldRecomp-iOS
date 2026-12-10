@@ -7,6 +7,7 @@
 #import "ios_host.h"
 #import "smw_ios_game.h"
 #import "SMWMetalRenderer.h"
+#include "smw_ios_input.h"
 #include "common_rtl.h"
 #include "mods/coop/coop_runtime.h"
 #include "mods/coop/coop_storage.h"
@@ -296,14 +297,14 @@ static int16_t g_smwAudioScratch[8192 * 2];
     if (gamepad.buttonY.isPressed) mask |= 1u << 1;
     if (gamepad.buttonOptions.isPressed) mask |= 1u << 2;
     if (gamepad.buttonMenu.isPressed) mask |= 1u << 3;
-    /* Digital D-pad and left stick share the SNES direction bits. A
-     * conservative dead zone avoids accidental movement from stick drift. */
-    const float stickX = gamepad.leftThumbstick.xAxis.value;
-    const float stickY = gamepad.leftThumbstick.yAxis.value;
-    if (gamepad.dpad.up.isPressed || stickY > 0.45f) mask |= 1u << 4;
-    if (gamepad.dpad.down.isPressed || stickY < -0.45f) mask |= 1u << 5;
-    if (gamepad.dpad.left.isPressed || stickX < -0.45f) mask |= 1u << 6;
-    if (gamepad.dpad.right.isPressed || stickX > 0.45f) mask |= 1u << 7;
+    /* D-pad and left stick feed the same four SNES direction bits. */
+    if (gamepad.dpad.up.isPressed) mask |= SMW_IOS_INPUT_UP;
+    if (gamepad.dpad.down.isPressed) mask |= SMW_IOS_INPUT_DOWN;
+    if (gamepad.dpad.left.isPressed) mask |= SMW_IOS_INPUT_LEFT;
+    if (gamepad.dpad.right.isPressed) mask |= SMW_IOS_INPUT_RIGHT;
+    mask = SmwIOSMergeStickDirections(mask,
+        gamepad.leftThumbstick.xAxis.value,
+        gamepad.leftThumbstick.yAxis.value);
     if (gamepad.buttonA.isPressed) mask |= 1u << 8;
     if (gamepad.buttonX.isPressed) mask |= 1u << 9;
     if (gamepad.leftShoulder.isPressed) mask |= 1u << 10;
