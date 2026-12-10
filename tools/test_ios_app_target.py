@@ -90,6 +90,13 @@ def main() -> None:
     assert "snes_lobby_try_fill_launch" in lobby
     assert "snes_netplay_start(&cfg)" in lobby
     assert "smw_ios_lobby_pump" in app
+    assert "Browse Rooms" in app
+    assert "Host a Room" in app
+    assert "Join by Room Code" in app
+    assert "Ready" in app and "Start Match" in app
+    assert "lobby.in_lobby && !lobby.session_started" in app
+    assert "sn es_lobby" not in lobby
+    assert "g_launch_attempted" in lobby
     assert "showOnlineMenu" in app
     assert "toggleLobbyReady" in app
     assert "startLobbyMatch" in app
