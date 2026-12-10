@@ -17,6 +17,8 @@ def main() -> None:
     cmake = read("CMakeLists.txt")
     app = read("ios/App/SMWGameViewController.m")
     audio = read("ios/App/SMWAudioOutput.m")
+    lobby = read("src/ios/smw_ios_lobby_bridge.c")
+    lobby_header = read("src/ios/smw_ios_lobby_bridge.h")
     delegate = read("ios/App/SMWAppDelegate.m")
     descriptor = read("src/ios/smw_ios_game.c")
     build = read("ios/build_xcode.sh")
@@ -29,6 +31,8 @@ def main() -> None:
     assert 'add_executable(${SMW_IOS_APP_TARGET} MACOSX_BUNDLE' in cmake
     assert "SuperMarioWorldCoopIPad" in cmake
     assert "ios/App/SMWAudioOutput.m" in cmake
+    assert "src/ios/smw_ios_lobby_bridge.c" in cmake
+    assert "SNESRECOMP_NET_ICE ON CACHE BOOL" in cmake
     assert '"-framework AVFoundation"' in cmake
     assert '"-framework AudioToolbox"' in cmake
     assert 'XCODE_ATTRIBUTE_IPHONEOS_DEPLOYMENT_TARGET "${SMW_IOS_MINIMUM_DEPLOYMENT_TARGET}"' in cmake
@@ -73,6 +77,23 @@ def main() -> None:
     assert "RtlSetAudioOutputRate" in audio
     assert "AVAudioSessionInterruptionNotification" in audio
     assert "AVAudioSessionInterruptionOptionShouldResume" in audio
+    assert "smw_ios_lobby_connect" in lobby_header
+    assert "smw_ios_lobby_host" in lobby_header
+    assert "smw_ios_lobby_join" in lobby_header
+    assert "smw_ios_lobby_set_ready" in lobby_header
+    assert "smw_ios_lobby_start" in lobby_header
+    assert "snes_lobby_create" in lobby
+    assert "snes_lobby_join(" in lobby
+    assert "snes_lobby_member_get" in lobby
+    assert "snes_lobby_set_ready" in lobby
+    assert "snes_lobby_request_start" in lobby
+    assert "snes_lobby_try_fill_launch" in lobby
+    assert "snes_netplay_start(&cfg)" in lobby
+    assert "smw_ios_lobby_pump" in app
+    assert "showOnlineMenu" in app
+    assert "toggleLobbyReady" in app
+    assert "startLobbyMatch" in app
+    before(app, "if (lobby.in_lobby && !lobby.session_started) return;", "snesrecomp_ios_host_iterate")
     assert "PpuBeginDrawing" in descriptor
     assert ".present = smw_ios_present_frame" in descriptor
     assert "smw_falcon_presentation_present" in descriptor
