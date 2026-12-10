@@ -27,6 +27,8 @@ def main() -> None:
     assert "snesrecomp_add_ios_game(${SMW_TARGET}" in cmake
     assert 'add_executable(${SMW_IOS_APP_TARGET} MACOSX_BUNDLE' in cmake
     assert "SuperMarioWorldCoopIPad" in cmake
+    assert 'XCODE_ATTRIBUTE_IPHONEOS_DEPLOYMENT_TARGET "${SMW_IOS_MINIMUM_DEPLOYMENT_TARGET}"' in cmake
+    assert 'set(SMW_IOS_MINIMUM_DEPLOYMENT_TARGET "14.0")' in cmake
     assert "SMW_COOP_BUILD=1" in cmake
     assert "snesrecomp_add_game(${SMW_TARGET} TIER2" in cmake
     assert "TARGET_BUNDLE_CONTENT_DIR" in cmake
@@ -46,6 +48,8 @@ def main() -> None:
     assert "snesrecomp_ios_host_set_touch" in app
     assert "UIApplicationWillResignActiveNotification" in app
     assert "UIApplicationDidBecomeActiveNotification" in app
+    assert "self.displayLink.paused = YES" in app
+    assert "self.displayLink.paused = NO" in app
     assert "smw_ios_game_set_frame_callback" in app
     assert "gameImageView.image" in app
     assert "PpuBeginDrawing" in descriptor
