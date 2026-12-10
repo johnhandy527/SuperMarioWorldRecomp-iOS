@@ -71,6 +71,8 @@ def main() -> None:
     assert "kAudioUnitSubType_RemoteIO" in audio
     assert "RtlRenderAudio((int16_t *)buffer->mData" in audio
     assert "RtlSetAudioOutputRate" in audio
+    assert "AVAudioSessionInterruptionNotification" in audio
+    assert "AVAudioSessionInterruptionOptionShouldResume" in audio
     assert "PpuBeginDrawing" in descriptor
     assert ".present = smw_ios_present_frame" in descriptor
     assert "smw_falcon_presentation_present" in descriptor
