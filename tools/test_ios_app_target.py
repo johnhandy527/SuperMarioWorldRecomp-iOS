@@ -23,6 +23,9 @@ def main() -> None:
     descriptor = read("src/ios/smw_ios_game.c")
     build = read("ios/build_xcode.sh")
     info = read("ios/App/Info.plist")
+    ios_readme = read("ios/README.md")
+    physical_validation = read("ios/PHYSICAL_VALIDATION.md")
+    online_coop = read("ios/ONLINE_COOP.md")
     framework_cmake = read("snesrecomp/cmake/SnesGame.cmake")
     framework_host = read("snesrecomp/runner/runner.cmake")
 
@@ -97,6 +100,11 @@ def main() -> None:
     assert "lobby.in_lobby && !lobby.session_started" in app
     assert "g_launch_attempted" in lobby
     assert "showOnlineMenu" in app
+    assert "platform-neutral lobby/session bridge" in ios_readme
+    assert "native netplay lobby/session UI are not yet implemented" not in ios_readme
+    assert "Lobby and session integration" in physical_validation
+    assert "second device" not in physical_validation.lower()
+    assert "two physical devices" not in online_coop.lower()
     # Objective-C method bodies must live in the implementation, not the class extension.
     extension = app.split("@end", 1)[0]
     assert "{\n" not in extension[extension.index("@interface SMWGameViewController"):]
