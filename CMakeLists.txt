@@ -54,7 +54,7 @@ if(SNESRECOMP_SELECTED_EXECUTABLE STREQUAL "SuperMarioWorldCoopSNESRecomp")
 endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     if(NOT SMW_TARGET STREQUAL "SuperMarioWorldCoopSNESRecomp")
-        message(FATAL_ERROR "The native iPad app currently requires the verified two-player co-op target")
+        message(FATAL_ERROR "The native iPad app target requires SuperMarioWorldCoopSNESRecomp")
     endif()
     enable_language(OBJC)
     # Online hosted rooms use recomp-net ICE signaling; compile the same
