@@ -201,9 +201,8 @@ void smw_ios_lobby_snapshot(SmwIOSLobbySnapshot *out) {
             dst->has_password = row.has_password;
         }
     } else {
-        const SnesLobbyJoinInfo *unused = NULL;
-        (void)unused;
-        snprintf(out->lobby_id, sizeof(out->lobby_id), "%s", snes_lobby_url());
+        const SnesLobbyJoinInfo *join = snes_lobby_join_info();
+        if (join) snprintf(out->lobby_id, sizeof(out->lobby_id), "%s", join->lobby_id);
         int count = snes_lobby_member_count();
         if (count > SMW_IOS_LOBBY_MAX_MEMBERS) count = SMW_IOS_LOBBY_MAX_MEMBERS;
         for (int i = 0; i < count; ++i) {
