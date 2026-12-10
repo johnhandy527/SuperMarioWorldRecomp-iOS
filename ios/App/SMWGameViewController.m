@@ -4,6 +4,7 @@
 #import <QuartzCore/QuartzCore.h>
 #import <GameController/GameController.h>
 #import <limits.h>
+#import "SMWAudioOutput.h"
 #import "smw_ios_game.h"
 #import "ios_host.h"
 
@@ -33,6 +34,7 @@ enum {
 @property(nonatomic) SnesIOSHostState host;
 @property(nonatomic, strong) NSMutableArray<NSNumber *> *touchMasks;
 @property(nonatomic, strong) NSMutableArray<GCController *> *connectedControllers;
+@property(nonatomic, strong) SMWAudioOutput *audioOutput;
 @property(nonatomic) BOOL hostStarted;
 - (void)renderFramePixels:(const uint8_t *)pixels pitch:(size_t)pitch width:(int)width height:(int)height;
 @end
@@ -202,7 +204,12 @@ static void SMWUIKitFrameCallback(void *context, const uint8_t *pixels,
     if (scoped) self.securityScopedROMURL = url;
     self.hostStarted = YES;
     self.openButton.enabled = NO;
-    self.statusLabel.text = @"Game running. Touch controls and up to two external game controllers are enabled; audio output is not yet connected.";
+    self.audioOutput = [[SMWAudioOutput alloc] init];
+    NSError *audioError = nil;
+    BOOL audioStarted = [self.audioOutput start:&audioError];
+    self.statusLabel.text = audioStarted
+        ? @"Game running. Touch controls, up to two external controllers, and native iOS audio are enabled."
+        : [NSString stringWithFormat:@"Game running, but audio could not start: %@", audioError.localizedDescription ?: @"unknown audio error"];
     self.displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(displayTick:)];
     self.displayLink.preferredFramesPerSecond = 60;
     [self.displayLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
@@ -321,17 +328,24 @@ static void SMWUIKitFrameCallback(void *context, const uint8_t *pixels,
 }
 
 - (void)appWillResignActive {
+    [self.audioOutput stop];
     if (self.hostStarted) snesrecomp_ios_host_set_active(&self->_host, 0);
     /* Avoid waking the app at 60 Hz while iPadOS has it backgrounded. */
     self.displayLink.paused = YES;
 }
 
 - (void)appDidBecomeActive {
-    if (self.hostStarted) snesrecomp_ios_host_set_active(&self->_host, 1);
+    if (self.hostStarted) {
+        snesrecomp_ios_host_set_active(&self->_host, 1);
+        NSError *audioError = nil;
+        if (![self.audioOutput start:&audioError])
+            self.statusLabel.text = [NSString stringWithFormat:@"Game running, audio resume failed: %@", audioError.localizedDescription ?: @"unknown audio error"];
+    }
     self.displayLink.paused = NO;
 }
 
 - (void)dealloc {
+    [self.audioOutput stop];
     [self.displayLink invalidate];
     [[NSNotificationCenter defaultCenter] removeObserver:self];
     if (self.hostStarted) snesrecomp_ios_host_stop(&_host);
