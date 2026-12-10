@@ -3,6 +3,8 @@
 #import <AVFoundation/AVFoundation.h>
 #import <AudioToolbox/AudioToolbox.h>
 #import <math.h>
+#import <limits.h>
+#import <string.h>
 #import "common_rtl.h"
 
 static OSStatus SMWAudioRender(void *context,
