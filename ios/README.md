@@ -96,6 +96,33 @@ verification, Metal frame presentation, on-screen SNES controls, two external
 `GameController` seats, and AVAudioEngine output with interruption and route
 recovery.
 
+### Touchscreen and physical-controller input
+
+The touch overlay exposes all 12 SNES controls (B, Y, Select, Start, four
+directions, A, X, L, R). The P1/P2 selector routes the on-screen mask to either
+co-op seat; simultaneous presses on different buttons are combined before the
+next simulation frame. Touch cancellation and leaving a button release its bit,
+and dragging back into a button re-presses it.
+
+Two extended GameControllers can be assigned to P1 and P2. The D-pad and left
+analog stick both map to the four SNES direction bits; the stick uses a 0.45
+axis threshold to suppress drift. Face buttons, Menu/Options, and shoulder
+buttons map to B/Y/A/X, Start/Select, and L/R respectively. Disconnect clears
+that controller's seat so held buttons cannot remain stuck. Touch and physical
+controller masks are OR-combined per seat by the iOS game descriptor.
+
+The platform-neutral analog-stick mapping has a standalone C regression test:
+
+```sh
+cc -std=c11 -Isrc/ios test/ios/ios_input_mapping_test.c -o /tmp/ios-input-test
+/tmp/ios-input-test
+```
+
+This test checks the dead zone, all four directions, diagonals, and preservation
+of simultaneously held action buttons. It does not replace the required
+physical-iPad test of simultaneous touch, controller pairing/disconnect, and
+in-game movement/jump/run behavior.
+
 ## iOS save location and lifecycle
 
 Before the game host boots, the UIKit controller creates and enters:
