@@ -9,6 +9,7 @@
 static char g_display_name[64];
 static char g_status[192] = "Connect to the online lobby service.";
 static int g_session_started;
+static int g_launch_attempted;
 
 static void set_status(const char *message) {
     snprintf(g_status, sizeof(g_status), "%s", message ? message : "");
@@ -132,6 +133,7 @@ void smw_ios_lobby_leave(void) {
 void smw_ios_lobby_disconnect(void) {
     if (g_session_started) snes_netplay_shutdown();
     g_session_started = 0;
+    g_launch_attempted = 0;
     snes_lobby_disconnect();
     set_status("Disconnected from online play.");
 }
@@ -139,7 +141,7 @@ void smw_ios_lobby_disconnect(void) {
 void smw_ios_lobby_pump(void) {
     if (snes_lobby_connected()) snes_lobby_pump();
     if (!snes_lobby_connected()) return;
-    if (!snes_lobby_launch_pending() || g_session_started) return;
+    if (!snes_lobby_launch_pending() || g_session_started || g_launch_attempted) return;
 
     SnesLobbyJoinInfo launch;
     memset(&launch, 0, sizeof(launch));
@@ -165,8 +167,11 @@ void smw_ios_lobby_pump(void) {
         cfg.rollback = caps->rollback;
         cfg.force_turn = caps->force_turn;
     }
+    g_launch_attempted = 1;
     if (snes_netplay_start(&cfg) != 0) {
-        set_status("Room is ready, but the network session could not start. Check ICE/network configuration.");
+        snes_lobby_clear_launch_pending();
+        g_launch_attempted = 0;
+        set_status("Room launch was received, but the network session could not start. Check ICE/network configuration.");
         return;
     }
     g_session_started = 1;
