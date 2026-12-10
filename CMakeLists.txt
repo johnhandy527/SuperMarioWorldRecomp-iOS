@@ -51,10 +51,57 @@ if(SNESRECOMP_SELECTED_EXECUTABLE STREQUAL "SuperMarioWorldCoopSNESRecomp")
     list(APPEND SMW_TITLE_SOURCES src/coop_patch.c)
     list(APPEND SMW_DEFINITIONS SMW_COOP_BUILD=1)
 endif()
-snesrecomp_add_game(${SMW_TARGET} TIER2 METADATA "${SMW_METADATA}"
-    SOURCES ${SMW_TITLE_SOURCES} ${SMW_OVERRIDE_SOURCES}
-    DEFINITIONS ${SMW_DEFINITIONS}
-    IDENTITY_SOURCES src/main.c src/smw_replay.c)
-if(SMW_TARGET STREQUAL "SuperMarioWorldCoopSNESRecomp")
-    snesrecomp_target_content_packs(${SMW_TARGET})
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    if(NOT SMW_TARGET STREQUAL "SuperMarioWorldCoopSNESRecomp")
+        message(FATAL_ERROR "The native iPad app currently requires the verified two-player co-op target")
+    endif()
+    enable_language(OBJC)
+    snesrecomp_add_ios_game(${SMW_TARGET} METADATA "${SMW_METADATA}"
+        SOURCES ${SMW_TITLE_SOURCES} ${SMW_OVERRIDE_SOURCES}
+        DEFINITIONS ${SMW_DEFINITIONS})
+
+    set(SMW_IOS_APP_TARGET "SuperMarioWorldCoopIPad")
+    add_executable(${SMW_IOS_APP_TARGET} MACOSX_BUNDLE
+        ios/App/main.m
+        ios/App/SMWAppDelegate.m
+        ios/App/SMWGameViewController.m)
+    target_include_directories(${SMW_IOS_APP_TARGET} PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/ios"
+        "${SNESRECOMP_ROOT}/runner/src"
+        "${SNESRECOMP_ROOT}/runner/src/ios")
+    target_link_libraries(${SMW_IOS_APP_TARGET} PRIVATE
+        ${SMW_TARGET}
+        "-framework UIKit"
+        "-framework Foundation"
+        "-framework UniformTypeIdentifiers"
+        "-framework GameController"
+        "-framework QuartzCore")
+    set_target_properties(${SMW_IOS_APP_TARGET} PROPERTIES
+        MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/ios/App/Info.plist"
+        MACOSX_BUNDLE_GUI_IDENTIFIER "com.example.smwrecomp.ios"
+        MACOSX_BUNDLE_BUNDLE_NAME "Super Mario World Co-op"
+        MACOSX_BUNDLE_SHORT_VERSION_STRING "0.1.0"
+        MACOSX_BUNDLE_BUNDLE_VERSION "1"
+        XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "com.example.smwrecomp.ios"
+        XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2"
+        XCODE_ATTRIBUTE_SUPPORTED_PLATFORMS "iphoneos iphonesimulator"
+        XCODE_ATTRIBUTE_CODE_SIGN_STYLE "Automatic"
+        XCODE_ATTRIBUTE_CODE_SIGN_IDENTITY "Apple Development"
+        XCODE_ATTRIBUTE_GENERATE_INFOPLIST_FILE "NO")
+    add_custom_command(TARGET ${SMW_IOS_APP_TARGET} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory
+            "$<TARGET_BUNDLE_CONTENT_DIR:${SMW_IOS_APP_TARGET}>/assets/patches"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/recomp/coop/smw_coop.ips"
+            "$<TARGET_BUNDLE_CONTENT_DIR:${SMW_IOS_APP_TARGET}>/assets/patches/smw_coop.ips"
+        COMMENT "Packaging verified SMW co-op IPS into the iOS app bundle"
+        VERBATIM)
+else()
+    snesrecomp_add_game(${SMW_TARGET} TIER2 METADATA "${SMW_METADATA}"
+        SOURCES ${SMW_TITLE_SOURCES} ${SMW_OVERRIDE_SOURCES}
+        DEFINITIONS ${SMW_DEFINITIONS}
+        IDENTITY_SOURCES src/main.c src/smw_replay.c)
+    if(SMW_TARGET STREQUAL "SuperMarioWorldCoopSNESRecomp")
+        snesrecomp_target_content_packs(${SMW_TARGET})
+    endif()
 endif()
