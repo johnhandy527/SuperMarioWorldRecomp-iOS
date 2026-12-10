@@ -26,6 +26,7 @@ enum {
 @property(nonatomic, strong) UIImageView *gameImageView;
 @property(nonatomic, strong) UIButton *openButton;
 @property(nonatomic, strong) NSData *romData;
+@property(nonatomic, strong) NSURL *securityScopedROMURL;
 @property(nonatomic, strong) CADisplayLink *displayLink;
 @property(nonatomic, strong) NSMutableArray<UIButton *> *inputButtons;
 @property(nonatomic) SnesIOSHostState host;
@@ -189,6 +190,7 @@ static void SMWUIKitFrameCallback(void *context, const uint8_t *pixels,
     }
 
     self.romData = data; /* Keep the caller-owned ROM bytes alive for the machine lifetime. */
+    if (scoped) self.securityScopedROMURL = url;
     self.hostStarted = YES;
     self.openButton.enabled = NO;
     self.statusLabel.text = @"Game running with native video and two-player touch controls. Audio and external controller support are not yet connected.";
@@ -255,6 +257,8 @@ static void SMWUIKitFrameCallback(void *context, const uint8_t *pixels,
     [self.displayLink invalidate];
     [[NSNotificationCenter defaultCenter] removeObserver:self];
     if (self.hostStarted) snesrecomp_ios_host_stop(&_host);
+    smw_ios_game_set_frame_callback(NULL, NULL);
+    if (self.securityScopedROMURL) [self.securityScopedROMURL stopAccessingSecurityScopedResource];
 }
 
 @end
