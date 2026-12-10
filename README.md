@@ -1,72 +1,103 @@
-# Super Mario World
+# The iOS app target from the fork, and the builder
 
-Native Super Mario World with adaptive widescreen, native simultaneous co-op,
-MSU-1 music, Gameplay Diagnostics and the optional Captain Falcon controller.
-The engine owns building, the launcher and release packaging.
+I can't build an IPA here: that needs macOS, Xcode 26.6 and the iOS SDK. So
+this directory answers the question that actually decides whether the IPA is
+worth building — **what does the artifact do when you run it?**
 
+Short answer: **nothing visible.** The workflow archives a
+`SNESRECOMP_SETUP_HOST` build, and a setup host compiles `RunOneFrameOfGame()`
+and `SmwDrawPpuFrame()` as empty stub bodies. The app boots, presents an empty
+Metal layer, and every game frame is a no-op.
+
+## Proof
+
+`sh proof_run.sh` compiles the fork's real `src/ios/smw_ios_game.c`
+(`ios/native-lifecycle-renderer@8f67231`, same descriptor as the IPA branch)
+against a transcription of snesrecomp's `runner/src/ios/ios_host.h`, twice:
+
+| Variant | `run_frame` result | raster passes |
+|---|---|---|
+| ROM-backed `RtlGameInfo` (what a locally generated app would link) | `0` (ADVANCED) | **2** |
+| `SNESRECOMP_SETUP_HOST` (what the workflow compiles) | `0` (ADVANCED) | **0** |
+
+Both report "frame advanced". Only the ROM-backed one actually draws. That is
+the whole bug: the frame counter moves, the screen stays blank, and nothing
+fails.
+
+## Why the workflow cannot build a real one
+
+`cmake/SnesGame.cmake` reads one `.c`-emitting directory, `SNESRECOMP_GENERATED_DIR`,
+and nothing else:
+
+```cmake
+snesrecomp_target_generated_code(${target} "${GAME_GENERATED_DIR}")
 ```
-python snesrecomp/tools/build_game.py --help
-python snesrecomp/tools/package_game.py --help
+
+`tools/build_game.py` compiles the recompiled output from
+`<build-dir>/generated/` and generates it only for the player's own ROM. The
+workflow points `SNESRECOMP_GENERATED_DIR` at
+`$GITHUB_WORKSPACE/build-ios-xcode/generated` — inside the build tree,
+demonstrably empty — and sets `-DSNESRECOMP_SETUP_HOST=ON` so the empty
+directory is accepted (without the flag, `runner.cmake` makes it a hard
+configure error). Repo-generated code can never go in: the ROM and its output
+are not in Git, by policy.
+
+The `SMW_IOS_TITLE_SOURCES` setup-host branch is therefore the branch that
+ships: it drops `src/smw_00.c`, `src/smw_rtl.c`, the Falcon combat/presentation
+units and the plugin, and adds `src/smw_setup_host_stubs.c`.
+
+## What a real build looks like
+
+Two phases, and only the second produces something playable.
+
+**Phase A — player-independent shell (`--generate-only`).**
+
+```sh
+python3 snesrecomp/tools/build_game.py \
+  --title . --rom /path/to/smw.sfc --build-dir ../smw-ios --cache ../cache \
+  --generate-only
+
+cmake -S . -B ../smw-ios/xcode -G Xcode \
+  -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos \
+  -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 \
+  -DSNESRECOMP_ROOT="$PWD/snesrecomp" \
+  -DSNESRECOMP_SELECTED_EXECUTABLE=SuperMarioWorldSNESRecomp \
+  -DSNESRECOMP_GENERATED_DIR="$PWD/../smw-ios/generated" \
+  -DSNESRECOMP_BUILD_PROFILE=quick -DSNESRECOMP_ENGINE_PATH=hle \
+  -DFETCHCONTENT_BASE_DIR="$PWD/../smw-ios/_deps"
+
+xcodebuild -project ../smw-ios/xcode/SuperMarioWorldSNESRecomp.xcodeproj \
+  -scheme SMWRecompIOS -configuration Release -sdk iphoneos \
+  -destination 'generic/platform=iOS' \
+  -archivePath ../smw-ios/SMWRecompIOS.xcarchive archive
 ```
 
-Build dependencies are declared in `build-requirements.txt`. The shared build
-bundles the Falcon asset extractor. Select the original supported Super Mario
-World image in the launcher. For Falcon, select your supported Super Smash Bros.
-image in Mods; the application extracts its required content automatically.
-MSU-1 music is selected through its Mods resource picker.
+Note `--rom` is still required: `build_game.py` hashes it for the generation
+key and `regen_project.py` refuses to run without one. Only the *output*
+stays local.
 
-Generation runs renderer hooks, native co-op hooks and guarded Falcon overrides,
-in that order. Generated code and original game images stay outside Git.
+**Phase B — on the device.** Nothing in the repository runs `v2_emit` on iOS,
+so the shipped shell cannot become a playable app by itself. A real iOS title
+would have to either (a) run the recompiler on device after the player picks a
+ROM, which means shipping the Rust recompiler and `tools/` as an iOS target and
+compiling the emitted C into a loadable static image — the thing iOS makes
+hard and the project has not done — or (b) ship a per-ROM prebuilt app, which
+the licence policy forbids (no ROM-derived data in Git, no redistribution).
+That is the open engineering question, not a packaging detail.
 
-Native co-op remains a mod in the ordinary executable. The older experimental
-IPS co-op executable uses the same engine entry with `--metadata title-coop.json`
-and a separate build directory. Its CFG is assembled in the build tree and its
-committed IPS is applied only to the in-memory cartridge. Its existing
-widescreen limitation remains; this source migration does not qualify that mode.
+## Other things the archive does not do
 
-## Acknowledgements
-
-This port did not start from scratch. It stands on prior
-reverse-engineering and emulation work, and we're grateful for it:
-
-- **[IsoFrieze/SMWDisX](https://github.com/IsoFrieze/SMWDisX)** — the
-  Super Mario World disassembly used as the basis for this port. SMWDisX
-  is the source of the symbol names, the RAM/variable map, and the
-  per-bank function boundaries, and it serves as the differential
-  conformance oracle for the recompiled output (see
-  [`tools/smwdisx_compare.py`](tools/smwdisx_compare.py) and the vendored
-  `SMWDisX/` clone). SMWDisX in turn credits mikeyk's original 2013
-  disassembly and loveemu's SPC700 sound-engine work.
-- **[snesrev](https://github.com/snesrev)** (`snesrev/smw`,
-  `snesrev/zelda3`) — the runner and surrounding ecosystem were heavily
-  based on the snesrev reverse-engineered ports: the "port the CPU code
-  to C, emulate the rest of the silicon, verify against a reference
-  emulator" model, the C runtime structure, and the SPC-image audio path.
-- The C SNES hardware core under `snesrecomp/runner/src/snes/` derives
-  from **[LakeSnes](https://github.com/elzo-d/LakeSnes)** (elzo-d), the
-  emulator snesrev's projects vendor, with algorithms credited inline to
-  **snes9x**.
-
-See the [snesrecomp framework](https://github.com/mstan/snesrecomp)
-README for the full framework-side attribution.
-
-
-## License
-
-For this project's code covered by the [PolyForm Noncommercial License](LICENSE),
-[PERMISSIONS.md](PERMISSIONS.md) grants standing permission for voluntary
-donations, sponsorships, and advertising revenue, including support for broader
-development initiatives. Payment must not buy access to the software, games
-built with it, or their updates, features, or game content, including early access.
-
-Matthew Stanley has authority from the relevant copyright holders to grant
-these permissions for the project's PolyForm-covered code. Third-party
-components and code explicitly licensed under other terms retain those terms.
-
-PolyForm Noncommercial 1.0.0. See `LICENSE`. Code in this repo is original
-except where noted in **Acknowledgements** above; vendored dependencies under
-`third_party/` (and the `SMWDisX/` disassembly clone) retain their own
-licenses.
-
-The SMW ROM and any data extracted from it are **not** in this
-repo and are not licensed for redistribution.
+- **No signing.** `CODE_SIGNING_ALLOWED=NO`; the upload is an unsigned
+  `.xcarchive` plus an `.ipa` that is not installable as-is.
+- **No ROM identity check.** `SNESRECOMP_ROM_EXPECTED_SHA256` is a compile
+  definition, so it is empty in a repo build; `snes_rom_identity_check_image`
+  treats an empty expected digest as "cannot verify" and accepts the file
+  (`rom_identity.c:221`). Every ROM a player picks passes the "gate".
+- **No netplay.** `smw_ios_game_netplay_ready()` requires
+  `smw_ios_start()` to have bound the rollback replay callback, which needs a
+  booted machine. It returns 0 on this build. `src/ios/smw_ios_game.c` has the
+  rollback binding and the admission path; nothing on this branch exposes a
+  lobby/transport to drive it.
+- **One boot per process.** The descriptor sets `boot_attempted` and refuses a
+  second `SnesInit` (the engine has no teardown), and the view controller
+  documents it: after a failed boot the player must restart the app.
