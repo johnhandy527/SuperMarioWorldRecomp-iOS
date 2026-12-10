@@ -106,7 +106,9 @@ int main(void) {
   /* A corrected rollback frame retracts a predicted finish before committing. */
   SmwTimeTrialResetRun();
   frame(300, 0x14, 0, 0, 0x29, 1);
+  SmwTimeTrialReplayRecordFrame(0x001, 0x002, 100, 200, 0, 0);
   frame(320, 0x14, 0, 0, 0x29, 1);
+  SmwTimeTrialReplayRecordFrame(0x003, 0x004, 110, 205, 0, 0);
   frame(321, 0x14, 1, 0, 0x29, 1);
   assert(SmwTimeTrialFinished());
   frame(320, 0x14, 0, 0, 0x29, 1);
@@ -114,6 +116,7 @@ int main(void) {
   assert(SmwTimeTrialElapsedFrames() == 21);
   frame(321, 0x14, 0, 0, 0x29, 1);
   frame(330, 0x14, 1, 0, 0x29, 1);
+  SmwTimeTrialReplayRecordFrame(0x005, 0x006, 120, 210, 0, 0);
   assert(SmwTimeTrialElapsedFrames() == 31);
   SmwTimeTrialEndFrame();
   assert(SmwTimeTrialBestFrames() == 31);
