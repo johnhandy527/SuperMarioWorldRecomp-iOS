@@ -271,7 +271,9 @@ static int smw_ios_run_frame(void *opaque, uint32_t player1, uint32_t player2) {
 #endif
 
   uint16_t replay_player1 = 0, replay_player2 = 0;
-  if (g_ram[0x100] == 0x14 && SmwTimeTrialReplayNext(g_ram[0x13bf],
+  /* Consume sample zero on the level-entry transition frame too. Waiting
+   * until game mode 0x14 would run one live-input frame and shift playback. */
+  if (SmwTimeTrialReplayNext(g_ram[0x13bf],
           SmwCoopPlayerCount() > 1 ? 2u : 1u, &replay_player1, &replay_player2)) {
     player1 = replay_player1;
     player2 = replay_player2;
