@@ -101,6 +101,7 @@ def main() -> None:
     extension = app.split("@end", 1)[0]
     assert "{\n" not in extension[extension.index("@interface SMWGameViewController"):]
     assert app.count("@implementation SMWGameViewController") == 1
+    assert app.index("static void SMWUIKitFrameCallback") < app.index("@implementation SMWGameViewController")
     assert app.index("@implementation SMWGameViewController") < app.index("- (void)showOnlineMenu {")
     assert "else if (!snapshot.service_ready)" in app
     assert "toggleLobbyReady" in app
