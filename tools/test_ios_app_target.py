@@ -56,6 +56,7 @@ def main() -> None:
     assert "GCControllerDidConnectNotification" in app
     assert "GCControllerDidDisconnectNotification" in app
     assert "assignControllerPlayerIndexes" in app
+    assert "(GCControllerPlayerIndex)i" in app
     assert "pollControllerInputs" in app
     assert "snesrecomp_ios_host_set_controller" in app
     assert "buttonsForController" in app
