@@ -202,7 +202,7 @@ enum {
     self.startButton.enabled = snapshot.in_lobby && snapshot.is_host && snapshot.all_ready && !snapshot.session_started;
     [self.readyButton setTitle:snapshot.local_ready ? @"Not Ready" : @"Ready" forState:UIControlStateNormal];
     if (snapshot.session_started) {
-        self.statusLabel.text = @"Online session started. Waiting for peer input…";
+        self.statusLabel.text = snapshot.status[0] ? [NSString stringWithUTF8String:snapshot.status] : @"Online session launched. Establishing peer connection…";
         self.onlineButton.enabled = NO;
     } else if (snapshot.in_lobby) {
         NSMutableString *message = [NSMutableString stringWithFormat:@"Room %@\n%@",
