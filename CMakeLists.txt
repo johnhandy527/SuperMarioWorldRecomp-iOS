@@ -6,6 +6,7 @@ file(GLOB SMW_OVERRIDE_SOURCES CONFIGURE_DEPENDS overrides/*/*.c)
 set(SMW_TITLE_SOURCES
     src/main.c
     src/ios/smw_ios_game.c
+    src/ios/smw_ios_lobby_bridge.c
     src/smw_replay.c
     src/smw_00.c
     src/gen_stubs.c
@@ -56,6 +57,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
         message(FATAL_ERROR "The native iPad app currently requires the verified two-player co-op target")
     endif()
     enable_language(OBJC)
+    # Online hosted rooms use recomp-net ICE signaling; compile the same
+    # transport used by the shared waiting-room backend into the iOS game.
+    set(SNESRECOMP_NET_ICE ON CACHE BOOL "" FORCE)
     snesrecomp_add_ios_game(${SMW_TARGET} METADATA "${SMW_METADATA}"
         SOURCES ${SMW_TITLE_SOURCES} ${SMW_OVERRIDE_SOURCES}
         DEFINITIONS ${SMW_DEFINITIONS})
