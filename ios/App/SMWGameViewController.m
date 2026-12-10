@@ -55,6 +55,12 @@ enum {
 - (void)renderFramePixels:(const uint8_t *)pixels pitch:(size_t)pitch width:(int)width height:(int)height;
 @end
 
+static void SMWUIKitFrameCallback(void *context, const uint8_t *pixels,
+                                  size_t pitch, int width, int height) {
+    SMWGameViewController *controller = (__bridge SMWGameViewController *)context;
+    [controller renderFramePixels:pixels pitch:pitch width:width height:height];
+}
+
 @implementation SMWGameViewController
 
 - (void)showOnlineMenu {
@@ -246,11 +252,6 @@ enum {
 
 
 
-static void SMWUIKitFrameCallback(void *context, const uint8_t *pixels,
-                                  size_t pitch, int width, int height) {
-    SMWGameViewController *controller = (__bridge SMWGameViewController *)context;
-    [controller renderFramePixels:pixels pitch:pitch width:width height:height];
-}
 
 - (void)viewDidLoad {
     [super viewDidLoad];
