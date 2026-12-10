@@ -52,6 +52,13 @@ def main() -> None:
     assert "self.displayLink.paused = NO" in app
     assert "smw_ios_game_set_frame_callback" in app
     assert "gameImageView.image" in app
+    assert "#import <GameController/GameController.h>" in app
+    assert "GCControllerDidConnectNotification" in app
+    assert "GCControllerDidDisconnectNotification" in app
+    assert "assignControllerPlayerIndexes" in app
+    assert "pollControllerInputs" in app
+    assert "snesrecomp_ios_host_set_controller" in app
+    assert "buttonsForController" in app
     assert "PpuBeginDrawing" in descriptor
     assert ".present = smw_ios_present_frame" in descriptor
     assert "smw_falcon_presentation_present" in descriptor
