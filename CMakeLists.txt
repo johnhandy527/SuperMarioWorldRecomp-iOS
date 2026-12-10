@@ -61,6 +61,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
         DEFINITIONS ${SMW_DEFINITIONS})
 
     set(SMW_IOS_APP_TARGET "SuperMarioWorldCoopIPad")
+    set(SMW_IOS_BUNDLE_IDENTIFIER "com.example.smwrecomp.ios" CACHE STRING "Bundle identifier for the iPadOS app")
     add_executable(${SMW_IOS_APP_TARGET} MACOSX_BUNDLE
         ios/App/main.m
         ios/App/SMWAppDelegate.m
@@ -78,15 +79,16 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
         "-framework QuartzCore")
     set_target_properties(${SMW_IOS_APP_TARGET} PROPERTIES
         MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/ios/App/Info.plist"
-        MACOSX_BUNDLE_GUI_IDENTIFIER "com.example.smwrecomp.ios"
+        MACOSX_BUNDLE_GUI_IDENTIFIER "${SMW_IOS_BUNDLE_IDENTIFIER}"
         MACOSX_BUNDLE_BUNDLE_NAME "Super Mario World Co-op"
         MACOSX_BUNDLE_SHORT_VERSION_STRING "0.1.0"
         MACOSX_BUNDLE_BUNDLE_VERSION "1"
-        XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "com.example.smwrecomp.ios"
+        XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "${SMW_IOS_BUNDLE_IDENTIFIER}"
         XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2"
         XCODE_ATTRIBUTE_SUPPORTED_PLATFORMS "iphoneos iphonesimulator"
         XCODE_ATTRIBUTE_CODE_SIGN_STYLE "Automatic"
         XCODE_ATTRIBUTE_CODE_SIGN_IDENTITY "Apple Development"
+        XCODE_ATTRIBUTE_CLANG_ENABLE_OBJC_ARC "YES"
         XCODE_ATTRIBUTE_GENERATE_INFOPLIST_FILE "NO")
     add_custom_command(TARGET ${SMW_IOS_APP_TARGET} POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E make_directory
