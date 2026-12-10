@@ -66,7 +66,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     add_executable(${SMW_IOS_APP_TARGET} MACOSX_BUNDLE
         ios/App/main.m
         ios/App/SMWAppDelegate.m
-        ios/App/SMWGameViewController.m)
+        ios/App/SMWGameViewController.m
+        ios/App/SMWAudioOutput.m)
     target_include_directories(${SMW_IOS_APP_TARGET} PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/src/ios"
         "${SNESRECOMP_ROOT}/runner/src"
@@ -78,7 +79,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
         "-framework UniformTypeIdentifiers"
         "-framework GameController"
         "-framework QuartzCore"
-        "-framework CoreGraphics")
+        "-framework CoreGraphics"
+        "-framework AVFoundation"
+        "-framework AudioToolbox")
     set_target_properties(${SMW_IOS_APP_TARGET} PROPERTIES
         MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/ios/App/Info.plist"
         MACOSX_BUNDLE_GUI_IDENTIFIER "${SMW_IOS_BUNDLE_IDENTIFIER}"
