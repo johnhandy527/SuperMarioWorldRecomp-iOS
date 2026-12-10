@@ -197,7 +197,8 @@ enum {
     smw_ios_lobby_snapshot(&snapshot);
     self.readyButton.hidden = !snapshot.in_lobby || snapshot.session_started;
     self.startButton.hidden = !snapshot.in_lobby || !snapshot.is_host || snapshot.session_started;
-    self.leaveButton.hidden = !snapshot.in_lobby || snapshot.session_started;
+    self.leaveButton.hidden = !snapshot.in_lobby;
+    [self.leaveButton setTitle:snapshot.session_started ? @"Leave Match" : @"Leave Room" forState:UIControlStateNormal];
     self.readyButton.enabled = snapshot.in_lobby && !snapshot.session_started;
     self.startButton.enabled = snapshot.in_lobby && snapshot.is_host && snapshot.all_ready && !snapshot.session_started;
     [self.readyButton setTitle:snapshot.local_ready ? @"Not Ready" : @"Ready" forState:UIControlStateNormal];
