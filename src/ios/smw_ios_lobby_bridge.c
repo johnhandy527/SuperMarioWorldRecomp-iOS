@@ -11,6 +11,7 @@ static char g_status[192] = "Connect to the online lobby service.";
 static int g_session_started;
 static int g_launch_attempted;
 static int g_connection_ready;
+static int g_transport_running;
 
 static void set_status(const char *message) {
     snprintf(g_status, sizeof(g_status), "%s", message ? message : "");
@@ -136,6 +137,7 @@ void smw_ios_lobby_disconnect(void) {
     g_session_started = 0;
     g_launch_attempted = 0;
     g_connection_ready = 0;
+    g_transport_running = 0;
     snes_lobby_disconnect();
     set_status("Disconnected from online play.");
 }
@@ -149,7 +151,16 @@ void smw_ios_lobby_pump(void) {
         set_status("Lobby connection lost.");
     g_connection_ready = ready;
     if (!snes_lobby_connected()) return;
-    if (!snes_lobby_launch_pending() || g_session_started || g_launch_attempted) return;
+    if (g_session_started) {
+        if (snes_netplay_ice_failed()) {
+            set_status("Peer transport failed. Leave the room and retry the connection.");
+        } else if (snes_netplay_is_running() && !g_transport_running) {
+            g_transport_running = 1;
+            set_status("Peer transport connected. Online match is running.");
+        }
+        return;
+    }
+    if (!snes_lobby_launch_pending() || g_launch_attempted) return;
 
     SnesLobbyJoinInfo launch;
     memset(&launch, 0, sizeof(launch));
@@ -183,8 +194,9 @@ void smw_ios_lobby_pump(void) {
         return;
     }
     g_session_started = 1;
+    g_transport_running = 0;
     snes_lobby_clear_launch_pending();
-    set_status("Online session connected. Both players are in the game.");
+    set_status("Online session launched. Establishing peer connection…");
 }
 
 void smw_ios_lobby_snapshot(SmwIOSLobbySnapshot *out) {
