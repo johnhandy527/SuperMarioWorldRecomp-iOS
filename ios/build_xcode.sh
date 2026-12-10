@@ -3,13 +3,38 @@ set -eu
 
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 BUILD_DIR="${BUILD_DIR:-$ROOT/build-ios}"
+CACHE_DIR="${CACHE_DIR:-$HOME/Library/Caches/snesrecomp}"
 CONFIGURATION="${CONFIGURATION:-Debug}"
 BUNDLE_ID="${SMW_IOS_BUNDLE_IDENTIFIER:-com.example.smwrecomp.ios}"
 TARGET="SuperMarioWorldCoopIPad"
 PROJECT="$BUILD_DIR/$TARGET.xcodeproj"
+GENERATED_DIR="$BUILD_DIR/generated"
 
-if [ ! -f "$ROOT/snesrecomp/cmake/SnesGame.cmake" ]; then
+if [ ! -f "$ROOT/snesrecomp/tools/build_game.py" ]; then
   echo "Missing snesrecomp submodule. Run: git submodule update --init --recursive" >&2
+  exit 2
+fi
+
+# The generated AOT game code is intentionally not committed. Generate it
+# from the user's verified stock ROM unless a current build-ios/generated tree
+# already exists. The title recipe applies the committed co-op image overlay.
+if [ ! -f "$GENERATED_DIR/dispatch_v2.c" ]; then
+  if [ -z "${ROM_PATH:-}" ] || [ ! -f "$ROM_PATH" ]; then
+    echo "Set ROM_PATH to your verified stock Super Mario World .sfc/.smc ROM." >&2
+    echo "The ROM is used locally to generate the real game code; it is not copied into the app bundle or committed." >&2
+    exit 2
+  fi
+  python3 "$ROOT/snesrecomp/tools/build_game.py" \
+    --title "$ROOT" \
+    --rom "$ROM_PATH" \
+    --build-dir "$BUILD_DIR" \
+    --cache "$CACHE_DIR" \
+    --metadata title-coop.json \
+    --generate-only
+fi
+
+if [ ! -f "$GENERATED_DIR/dispatch_v2.c" ]; then
+  echo "Game code generation did not produce $GENERATED_DIR/dispatch_v2.c" >&2
   exit 2
 fi
 
@@ -20,6 +45,7 @@ cmake -S "$ROOT" -B "$BUILD_DIR" -G Xcode \
   -DCMAKE_BUILD_TYPE="$CONFIGURATION" \
   -DSNESRECOMP_SELECTED_EXECUTABLE=SuperMarioWorldCoopSNESRecomp \
   -DSNESRECOMP_ENABLE_LUA=OFF \
+  -DSNESRECOMP_GENERATED_DIR="$GENERATED_DIR" \
   -DSMW_IOS_BUNDLE_IDENTIFIER="$BUNDLE_ID"
 
 if [ -n "${DEVICE_UDID:-}" ]; then
