@@ -128,6 +128,10 @@ int smw_ios_lobby_start(void) {
 }
 
 void smw_ios_lobby_leave(void) {
+    if (g_session_started) snes_netplay_shutdown();
+    g_session_started = 0;
+    g_launch_attempted = 0;
+    g_transport_running = 0;
     if (snes_lobby_in_lobby()) snes_lobby_leave();
     set_status("You left the room.");
 }
