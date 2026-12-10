@@ -13,7 +13,12 @@ void RtlEnsureSaveDir(void) { (void)mkdir(test_save_root, 0755); }
 
 static void frame(uint32_t tick, unsigned mode, uint8_t goal, uint8_t keyhole,
                   uint8_t level, unsigned players) {
-  SmwTimeTrialBeginFrame(tick, mode, false, goal, keyhole, level, players);
+  SmwTimeTrialBeginFrame(tick, mode, false, goal, keyhole, level, 0, players);
+}
+
+static void sublevel_frame(uint32_t tick, unsigned mode, uint8_t level,
+                           uint8_t sublevel_count) {
+  SmwTimeTrialBeginFrame(tick, mode, false, 0, 0, level, sublevel_count, 1);
 }
 
 int main(void) {
@@ -62,6 +67,9 @@ int main(void) {
   /* Arming from the overworld carries into level start and resumes after the
    * transition frame that the live game has already consumed. */
   assert(SmwTimeTrialReplayStart(0x29, 1));
+  /* Sample zero is consumed on the transition frame before level mode 0x14. */
+  assert(SmwTimeTrialReplayNext(0x29, 1, &replay_p1, &replay_p2));
+  assert(replay_p1 == 0x001 && replay_p2 == 0x002);
   frame(180, 0x14, 0, 0, 0x29, 1);
   assert(SmwTimeTrialReplayNext(0x29, 1, &replay_p1, &replay_p2));
   assert(replay_p1 == 0x003 && replay_p2 == 0x004);
@@ -144,6 +152,28 @@ int main(void) {
   frame(700, 0x14, 0, 0, 0x2b, 1);
   assert(SmwTimeTrialBestFrames() == 0);
 
+  /* A pipe/door room transition must not restart or discard the clock. */
+  SmwTimeTrialResetRun();
+  frame(900, 0x14, 0, 0, 0x2d, 1);
+  sublevel_frame(905, 0x0f, 0x2d, 1);
+  sublevel_frame(908, 0x12, 0x2d, 1);
+  sublevel_frame(910, 0x14, 0x2d, 1);
+  assert(SmwTimeTrialRunning());
+  assert(SmwTimeTrialElapsedFrames() == 11);
+  frame(919, 0x14, 1, 0, 0x2d, 1);
+  assert(SmwTimeTrialElapsedFrames() == 20);
+  SmwTimeTrialEndFrame();
+  assert(SmwTimeTrialBestFrames() == 20);
+
+  /* An armed replay for another level must not suppress this level's PB. */
+  SmwTimeTrialResetRun();
+  assert(SmwTimeTrialReplayStart(0x29, 1));
+  frame(1000, 0x14, 0, 0, 0x2e, 1);
+  SmwTimeTrialReplayRecordFrame(0x055, 0x066, 700, 800, 0, 0);
+  frame(1009, 0x14, 1, 0, 0x2e, 1);
+  SmwTimeTrialReplayRecordFrame(0x077, 0x088, 720, 810, 0, 0);
+  SmwTimeTrialEndFrame();
+  assert(SmwTimeTrialBestFrames() == 10);
 
   /* Staff ghosts are captured only after explicitly arming a real in-game run.
    * Their data lives in a separate per-level/per-roster file from personal bests. */
