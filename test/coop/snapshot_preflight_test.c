@@ -61,6 +61,42 @@ int main(int argc,char **argv) {
     size_t before_size=coop_machine_save_size(live);
     void *before=malloc(before_size);assert(before);
     assert(coop_machine_save(live,before,before_size));
+
+    /* The co-op digest is derived from the exact canonical sidecar serializer:
+     * mutations to session counters, guest images and host-owned room state
+     * must each move it, then return to the original value when reverted. */
+    uint32_t digest_before=0,digest_after=0;
+    assert(coop_machine_digest(live,&digest_before));
+    live->session.score++;
+    assert(coop_machine_digest(live,&digest_after) && digest_after!=digest_before);
+    live->session.score--;
+    assert(coop_machine_digest(live,&digest_after) && digest_after==digest_before);
+    live->actors[0].guest.bytes[0]^=1;
+    assert(coop_machine_digest(live,&digest_after) && digest_after!=digest_before);
+    live->actors[0].guest.bytes[0]^=1;
+    live->room^=1;
+    assert(coop_machine_digest(live,&digest_after) && digest_after!=digest_before);
+    live->room^=1;
+    assert(coop_machine_digest(live,&digest_after) && digest_after==digest_before);
+
+    /* A valid machine round-trip succeeds; corrupt and truncated payloads
+     * fail without replacing or partially mutating the live machine. */
+    CoopMachine restored={0};
+    assert(coop_machine_load(&restored,before,before_size));
+    size_t restored_size=coop_machine_save_size(&restored);
+    assert(restored_size==before_size);
+    void *roundtrip=malloc(restored_size);assert(roundtrip);
+    assert(coop_machine_save(&restored,roundtrip,restored_size));
+    assert(!memcmp(before,roundtrip,before_size));
+    free(roundtrip);coop_machine_destroy(&restored);
+    uint8_t *bad_machine=malloc(before_size);assert(bad_machine);
+    memcpy(bad_machine,before,before_size);bad_machine[before_size-1]^=1;
+    assert(!coop_machine_load(live,bad_machine,before_size));
+    unchanged(before,before_size);
+    assert(!coop_machine_load(live,before,before_size-1));
+    unchanged(before,before_size);
+    free(bad_machine);
+
     assert(SmwCoopSnapshotPreflight(v9,size9));unchanged(before,before_size);
     uint8 *v10=malloc(size9+1);assert(v10);
     memcpy(v10,v9,guest9);v10[guest9]=0;
