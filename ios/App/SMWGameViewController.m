@@ -463,6 +463,11 @@ static void SMWUIKitFrameCallback(void *context, const uint8_t *pixels,
     [self pollControllerInputs];
     smw_ios_lobby_pump();
     [self updateLobbyControls];
+    SmwIOSLobbySnapshot lobby;
+    smw_ios_lobby_snapshot(&lobby);
+    /* A seated waiting room is a pre-game barrier: never advance the SNES
+     * simulation until the shared backend has admitted the match launch. */
+    if (lobby.in_lobby && !lobby.session_started) return;
     if (!snesrecomp_ios_host_iterate(&self->_host)) {
         [self.displayLink invalidate];
         self.displayLink = nil;
