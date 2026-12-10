@@ -14,6 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <errno.h>
 
 @interface SMWGameViewController () <UIDocumentPickerDelegate>
 @property(nonatomic, strong) CAMetalLayer *metalLayer;
