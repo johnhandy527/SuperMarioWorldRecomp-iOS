@@ -15,7 +15,7 @@ bool SmwTimeTrialEnabled(void);
 void SmwTimeTrialResetRun(void);
 void SmwTimeTrialBeginFrame(uint32_t frame, unsigned game_mode, bool paused,
     uint8_t goal_timer, uint8_t keyhole_timer, uint8_t level_id,
-    unsigned players);
+    uint8_t sublevel_count, unsigned players);
 void SmwTimeTrialEndFrame(void);
 bool SmwTimeTrialRunning(void);
 bool SmwTimeTrialFinished(void);
