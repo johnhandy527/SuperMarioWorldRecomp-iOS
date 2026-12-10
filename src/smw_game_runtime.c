@@ -72,7 +72,7 @@ void smw_game_runtime_shutdown(void) {
 
 void smw_game_runtime_begin_sim_frame(unsigned frame) {
   SmwTimeTrialBeginFrame(frame, g_ram[0x100], (g_ram[0x16] & 0x10) != 0,
-      g_ram[0x1493], g_ram[0x1434], g_ram[0x13bf],
+      g_ram[0x1493], g_ram[0x1434], g_ram[0x13bf], g_ram[0x141a],
       SmwCoopPlayerCount() > 1 ? 2u : 1u);
   smw_falcon_presentation_prepare_ppu(g_ppu);
 }
