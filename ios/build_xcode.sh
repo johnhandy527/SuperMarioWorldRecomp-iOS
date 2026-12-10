@@ -23,6 +23,12 @@ cmake -S "$ROOT" -B "$BUILD_DIR" -G Xcode \
   -DSMW_IOS_BUNDLE_IDENTIFIER="$BUNDLE_ID"
 
 if [ -n "${DEVICE_UDID:-}" ]; then
+  case "$BUNDLE_ID" in
+    com.example.*)
+      echo "Set SMW_IOS_BUNDLE_IDENTIFIER to a unique bundle ID before installing." >&2
+      exit 2
+      ;;
+  esac
   if [ -z "${DEVELOPMENT_TEAM:-}" ]; then
     echo "Set DEVELOPMENT_TEAM to the Team ID selected in Xcode before installing." >&2
     exit 2
