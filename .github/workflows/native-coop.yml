@@ -33,4 +33,4 @@ jobs:
           python tools/test_coop_storage_queue.py --sdl 2
       - name: Test incomplete installs and saved co-op selection
         run: python tools/test_mod_catalog.py
-Release
+              Release IPA
