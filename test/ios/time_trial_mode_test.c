@@ -97,7 +97,9 @@ int main(void) {
   assert(ghost_x == 110 && ghost_y == 205);
   frame(200, 0x14, 0, 0, 0x29, 1);
   assert(SmwTimeTrialBestFrames() == 61);
+  SmwTimeTrialReplayRecordFrame(0x009, 0x00a, 130, 220, 0, 0);
   frame(249, 0x14, 1, 0, 0x29, 1);
+  SmwTimeTrialReplayRecordFrame(0x00b, 0x00c, 140, 225, 0, 0);
   SmwTimeTrialEndFrame();
   assert(SmwTimeTrialBestFrames() == 50);
 
