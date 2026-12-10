@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "smw_game_runtime.h"
+#include "smw_rtl.h"
 #include "common_cpu_infra.h"
 #include "common_rtl.h"
 #include "desktop/host_engine.h"
@@ -172,7 +173,7 @@ static int smw_ios_run_frame(void *opaque, uint32_t player1, uint32_t player2) {
     frame = snes_netplay_sim_tick();
     uint32_t network_word = snes_netplay_published_inputs() |
         snes_netplay_active_mask();
-    if (!snesrecomp_host_engine_run_frame(network_word))
+    if (!SmwRunHostFrame(network_word))
       return SNES_IOS_FRAME_ERROR; /* an admitted network tick may not be dropped */
 
     smw_ios_complete_raster_frame(frame);
@@ -185,7 +186,7 @@ static int smw_ios_run_frame(void *opaque, uint32_t player1, uint32_t player2) {
   uint32_t word = SnesInputPackSeat((uint16_t)(player1 & SNES_INPUT_SEAT_MASK), 0) |
       SnesInputPackSeat((uint16_t)(player2 & SNES_INPUT_SEAT_MASK), 1) |
       (3u << 30);
-  if (!snesrecomp_host_engine_run_frame(word))
+  if (!SmwRunHostFrame(word))
     return SNES_IOS_FRAME_STALLED;
   smw_ios_complete_raster_frame(frame);
   ctx->simulation_tick = frame + 1u;
