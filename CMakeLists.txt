@@ -76,7 +76,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
         "-framework Foundation"
         "-framework UniformTypeIdentifiers"
         "-framework GameController"
-        "-framework QuartzCore")
+        "-framework QuartzCore"
+        "-framework CoreGraphics")
     set_target_properties(${SMW_IOS_APP_TARGET} PROPERTIES
         MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/ios/App/Info.plist"
         MACOSX_BUNDLE_GUI_IDENTIFIER "${SMW_IOS_BUNDLE_IDENTIFIER}"
