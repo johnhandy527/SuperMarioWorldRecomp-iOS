@@ -56,6 +56,8 @@ def main() -> None:
     before(app, "smw_ios_game_configure", "snesrecomp_ios_host_start")
     before(descriptor, "if (!smw_ios_prepare_persistent_save_root())", "snesrecomp_host_engine_boot(")
     assert "CFBundlePackageType" in info and "<string>APPL</string>" in info
+    assert "ROM_PATH" in build and "--generate-only" in build
+    assert "SNESRECOMP_GENERATED_DIR" in build
     assert "-G Xcode" in build and "xcodebuild" in build and "devicectl device install app" in build
 
     print("Native UIKit/Xcode app target source contract: OK")
