@@ -8,6 +8,8 @@ checks and simulator builds do not satisfy it.
 - [ ] Build the SuperMarioWorldCoopIPad target with Xcode 27 and a verified
       stock ROM supplied locally through ROM_PATH.
 - [ ] Sign with the developer's Personal Team and a unique bundle identifier.
+- [ ] Export a signed development IPA with `EXPORT_IPA=1` and confirm the
+      archive/export completes without committing signing assets.
 - [ ] Install and launch on the target iPad using devicectl.
 - [ ] Confirm the app opens the ROM picker and rejects an incorrect ROM.
 
