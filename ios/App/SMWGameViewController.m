@@ -1,0 +1,218 @@
+#import "SMWGameViewController.h"
+
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#import <QuartzCore/QuartzCore.h>
+#import "smw_ios_game.h"
+#import "ios_host.h"
+
+enum {
+    SMWButtonB = 1u << 0,
+    SMWButtonY = 1u << 1,
+    SMWButtonSelect = 1u << 2,
+    SMWButtonStart = 1u << 3,
+    SMWButtonUp = 1u << 4,
+    SMWButtonDown = 1u << 5,
+    SMWButtonLeft = 1u << 6,
+    SMWButtonRight = 1u << 7,
+    SMWButtonA = 1u << 8,
+    SMWButtonX = 1u << 9,
+    SMWButtonL = 1u << 10,
+    SMWButtonR = 1u << 11,
+};
+
+@interface SMWGameViewController () <UIDocumentPickerDelegate>
+@property(nonatomic, strong) UILabel *statusLabel;
+@property(nonatomic, strong) UIButton *openButton;
+@property(nonatomic, strong) NSData *romData;
+@property(nonatomic, strong) CADisplayLink *displayLink;
+@property(nonatomic, strong) NSMutableArray<UIButton *> *inputButtons;
+@property(nonatomic) SnesIOSHostState host;
+@property(nonatomic) uint32_t touchMasks[2];
+@property(nonatomic) BOOL hostStarted;
+@end
+
+@implementation SMWGameViewController
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.view.backgroundColor = UIColor.blackColor;
+    self.inputButtons = [NSMutableArray array];
+
+    UILabel *title = [[UILabel alloc] init];
+    title.text = @"Super Mario World Co-op";
+    title.textColor = UIColor.whiteColor;
+    title.font = [UIFont boldSystemFontOfSize:24];
+    title.textAlignment = NSTextAlignmentCenter;
+    title.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:title];
+
+    self.statusLabel = [[UILabel alloc] init];
+    self.statusLabel.text = @"Choose your verified Super Mario World ROM to start.";
+    self.statusLabel.textColor = UIColor.whiteColor;
+    self.statusLabel.numberOfLines = 0;
+    self.statusLabel.textAlignment = NSTextAlignmentCenter;
+    self.statusLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:self.statusLabel];
+
+    self.openButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [self.openButton setTitle:@"Open ROM (.sfc / .smc)" forState:UIControlStateNormal];
+    self.openButton.titleLabel.font = [UIFont boldSystemFontOfSize:18];
+    self.openButton.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.openButton addTarget:self action:@selector(openROM) forControlEvents:UIControlEventTouchUpInside];
+    [self.view addSubview:self.openButton];
+
+    UIStackView *p1 = [self makeControlsForPlayer:0];
+    UIStackView *p2 = [self makeControlsForPlayer:1];
+    p1.translatesAutoresizingMaskIntoConstraints = NO;
+    p2.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:p1];
+    [self.view addSubview:p2];
+
+    [NSLayoutConstraint activateConstraints:@[
+        [title.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:24],
+        [title.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:16],
+        [title.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-16],
+        [self.statusLabel.topAnchor constraintEqualToAnchor:title.bottomAnchor constant:18],
+        [self.statusLabel.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:24],
+        [self.statusLabel.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-24],
+        [self.openButton.topAnchor constraintEqualToAnchor:self.statusLabel.bottomAnchor constant:18],
+        [self.openButton.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+        [p1.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:12],
+        [p1.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-12],
+        [p1.bottomAnchor constraintEqualToAnchor:p2.topAnchor constant:-12],
+        [p2.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:12],
+        [p2.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-12],
+        [p2.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-18],
+    ]];
+
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(appWillResignActive)
+        name:UIApplicationWillResignActiveNotification object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(appDidBecomeActive)
+        name:UIApplicationDidBecomeActiveNotification object:nil];
+}
+
+- (UIStackView *)makeControlsForPlayer:(int)player {
+    NSArray<NSArray *> *rows = @[
+        @[@[@"L", @(SMWButtonL)], @[@"Y", @(SMWButtonY)], @[@"R", @(SMWButtonR)], @[@"X", @(SMWButtonX)], @[@"A", @(SMWButtonA)], @[@"B", @(SMWButtonB)]],
+        @[@[@"Select", @(SMWButtonSelect)], @[@"Start", @(SMWButtonStart)], @[@"↑", @(SMWButtonUp)], @[@"↓", @(SMWButtonDown)], @[@"←", @(SMWButtonLeft)], @[@"→", @(SMWButtonRight)]]
+    ];
+    NSMutableArray<UIView *> *stacks = [NSMutableArray array];
+    for (NSArray *row in rows) {
+        NSMutableArray<UIView *> *buttons = [NSMutableArray array];
+        for (NSArray *item in row) {
+            UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+            [button setTitle:item[0] forState:UIControlStateNormal];
+            [button setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+            button.backgroundColor = [UIColor colorWithWhite:0.2 alpha:1.0];
+            button.layer.cornerRadius = 8;
+            button.titleLabel.font = [UIFont boldSystemFontOfSize:14];
+            button.tag = (player << 12) | [item[1] unsignedIntValue];
+            [button addTarget:self action:@selector(inputDown:) forControlEvents:UIControlEventTouchDown];
+            [button addTarget:self action:@selector(inputUp:) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel];
+            [buttons addObject:button];
+            [self.inputButtons addObject:button];
+        }
+        UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:buttons];
+        stack.axis = UILayoutConstraintAxisHorizontal;
+        stack.distribution = UIStackViewDistributionFillEqually;
+        stack.spacing = 6;
+        [stacks addObject:stack];
+    }
+    UIStackView *container = [[UIStackView alloc] initWithArrangedSubviews:stacks];
+    container.axis = UILayoutConstraintAxisVertical;
+    container.spacing = 8;
+    UILabel *label = [[UILabel alloc] init];
+    label.text = player == 0 ? @"PLAYER 1" : @"PLAYER 2";
+    label.textColor = UIColor.lightGrayColor;
+    label.font = [UIFont systemFontOfSize:11 weight:UIFontWeightSemibold];
+    [container insertArrangedSubview:label atIndex:0];
+    return container;
+}
+
+- (void)openROM {
+    if (self.hostStarted) return;
+    UIDocumentPickerViewController *picker =
+        [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTType.data] asCopy:YES];
+    picker.delegate = self;
+    picker.allowsMultipleSelection = NO;
+    [self presentViewController:picker animated:YES completion:nil];
+}
+
+- (void)documentPicker:(UIDocumentPickerViewController *)controller didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
+    (void)controller;
+    NSURL *url = urls.firstObject;
+    if (!url) return;
+    NSString *extension = url.pathExtension.lowercaseString;
+    if (![extension isEqualToString:@"sfc"] && ![extension isEqualToString:@"smc"]) {
+        self.statusLabel.text = @"Please select a .sfc or .smc Super Mario World ROM.";
+        return;
+    }
+    BOOL scoped = [url startAccessingSecurityScopedResource];
+    NSError *error = nil;
+    NSData *data = [NSData dataWithContentsOfURL:url options:NSDataReadingMappedIfSafe error:&error];
+    if (!data || data.length == 0 || data.length > INT_MAX) {
+        self.statusLabel.text = error.localizedDescription ?: @"The selected ROM could not be read.";
+        if (scoped) [url stopAccessingSecurityScopedResource];
+        return;
+    }
+
+    const SnesIOSHostGame *game = NULL;
+    if (smw_ios_game_configure((uint8_t *)data.bytes, data.length, url.path.UTF8String, &game) != 0 ||
+        !game || snesrecomp_ios_host_start(&self->_host, game) != 0) {
+        self.statusLabel.text = @"ROM verification or game startup failed. Check the device log.";
+        if (scoped) [url stopAccessingSecurityScopedResource];
+        return;
+    }
+
+    self.romData = data; /* Keep the caller-owned ROM bytes alive for the machine lifetime. */
+    self.hostStarted = YES;
+    self.openButton.enabled = NO;
+    self.statusLabel.text = @"Game engine started. Touch controls are active. Native video and audio presentation still require their platform integration.";
+    self.displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(displayTick:)];
+    self.displayLink.preferredFramesPerSecond = 60;
+    [self.displayLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+    /* Keep the security-scoped import alive while MSU-1 sidecar paths may be read. */
+    (void)scoped;
+}
+
+- (void)displayTick:(CADisplayLink *)link {
+    (void)link;
+    if (!self.hostStarted) return;
+    if (!snesrecomp_ios_host_iterate(&self->_host)) {
+        [self.displayLink invalidate];
+        self.displayLink = nil;
+        self.statusLabel.text = @"The game host stopped after a frame error. Check the device log.";
+    }
+}
+
+- (void)inputDown:(UIButton *)sender {
+    int player = (int)((unsigned)sender.tag >> 12);
+    uint32_t mask = (uint32_t)sender.tag & 0x0fffu;
+    if (player < 0 || player > 1) return;
+    self.touchMasks[player] |= mask;
+    if (self.hostStarted) snesrecomp_ios_host_set_touch(&self->_host, player, self.touchMasks[player]);
+}
+
+- (void)inputUp:(UIButton *)sender {
+    int player = (int)((unsigned)sender.tag >> 12);
+    uint32_t mask = (uint32_t)sender.tag & 0x0fffu;
+    if (player < 0 || player > 1) return;
+    self.touchMasks[player] &= ~mask;
+    if (self.hostStarted) snesrecomp_ios_host_set_touch(&self->_host, player, self.touchMasks[player]);
+}
+
+- (void)appWillResignActive {
+    if (self.hostStarted) snesrecomp_ios_host_set_active(&self->_host, 0);
+}
+
+- (void)appDidBecomeActive {
+    if (self.hostStarted) snesrecomp_ios_host_set_active(&self->_host, 1);
+}
+
+- (void)dealloc {
+    [self.displayLink invalidate];
+    [[NSNotificationCenter defaultCenter] removeObserver:self];
+    if (self.hostStarted) snesrecomp_ios_host_stop(&_host);
+}
+
+@end
