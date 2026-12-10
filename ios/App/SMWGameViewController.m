@@ -2,6 +2,7 @@
 
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <QuartzCore/QuartzCore.h>
+#import <GameController/GameController.h>
 #import <limits.h>
 #import "smw_ios_game.h"
 #import "ios_host.h"
@@ -31,6 +32,7 @@ enum {
 @property(nonatomic, strong) NSMutableArray<UIButton *> *inputButtons;
 @property(nonatomic) SnesIOSHostState host;
 @property(nonatomic, strong) NSMutableArray<NSNumber *> *touchMasks;
+@property(nonatomic, strong) NSMutableArray<GCController *> *connectedControllers;
 @property(nonatomic) BOOL hostStarted;
 - (void)renderFramePixels:(const uint8_t *)pixels pitch:(size_t)pitch width:(int)width height:(int)height;
 @end
@@ -48,6 +50,7 @@ static void SMWUIKitFrameCallback(void *context, const uint8_t *pixels,
     self.view.backgroundColor = UIColor.blackColor;
     self.inputButtons = [NSMutableArray array];
     self.touchMasks = [NSMutableArray arrayWithObjects:@0, @0, nil];
+    self.connectedControllers = [NSMutableArray array];
 
     UILabel *title = [[UILabel alloc] init];
     title.text = @"Super Mario World Co-op";
@@ -108,6 +111,12 @@ static void SMWUIKitFrameCallback(void *context, const uint8_t *pixels,
         [p2.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-12],
         [p2.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-18],
     ]];
+
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(controllerDidConnect:)
+        name:GCControllerDidConnectNotification object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(controllerDidDisconnect:)
+        name:GCControllerDidDisconnectNotification object:nil];
+    for (GCController *controller in GCController.controllers) [self attachController:controller];
 
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(appWillResignActive)
         name:UIApplicationWillResignActiveNotification object:nil];
@@ -193,7 +202,7 @@ static void SMWUIKitFrameCallback(void *context, const uint8_t *pixels,
     if (scoped) self.securityScopedROMURL = url;
     self.hostStarted = YES;
     self.openButton.enabled = NO;
-    self.statusLabel.text = @"Game running with native video and two-player touch controls. Audio and external controller support are not yet connected.";
+    self.statusLabel.text = @"Game running. Touch controls and up to two external game controllers are enabled; audio output is not yet connected.";
     self.displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(displayTick:)];
     self.displayLink.preferredFramesPerSecond = 60;
     [self.displayLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
@@ -220,6 +229,7 @@ static void SMWUIKitFrameCallback(void *context, const uint8_t *pixels,
 - (void)displayTick:(CADisplayLink *)link {
     (void)link;
     if (!self.hostStarted) return;
+    [self pollControllerInputs];
     if (!snesrecomp_ios_host_iterate(&self->_host)) {
         [self.displayLink invalidate];
         self.displayLink = nil;
@@ -243,6 +253,84 @@ static void SMWUIKitFrameCallback(void *context, const uint8_t *pixels,
     uint32_t buttons = self.touchMasks[player].unsignedIntValue & ~mask;
     self.touchMasks[player] = @(buttons);
     if (self.hostStarted) snesrecomp_ios_host_set_touch(&self->_host, player, buttons);
+}
+
+- (void)controllerDidConnect:(NSNotification *)notification {
+    GCController *controller = notification.object;
+    if (controller) [self attachController:controller];
+}
+
+- (void)controllerDidDisconnect:(NSNotification *)notification {
+    GCController *controller = notification.object;
+    NSUInteger index = [self.connectedControllers indexOfObjectIdenticalTo:controller];
+    if (index != NSNotFound) {
+        [self.connectedControllers removeObjectAtIndex:index];
+        [self assignControllerPlayerIndexes];
+        [self pollControllerInputs];
+    }
+}
+
+- (void)attachController:(GCController *)controller {
+    if (!controller || [self.connectedControllers containsObject:controller]) return;
+    if (self.connectedControllers.count >= 2) {
+        NSLog(@"[SMW iOS] Ignoring controller: both local player seats are assigned.");
+        return;
+    }
+    [self.connectedControllers addObject:controller];
+    [self assignControllerPlayerIndexes];
+    controller.controllerPausedHandler = ^(GCController *pausedController) {
+        (void)pausedController;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (self.hostStarted) {
+                [self.displayLink invalidate];
+                self.displayLink = nil;
+                self.statusLabel.text = @"Controller pause requested. Resume with the on-screen Start button.";
+                self.displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(displayTick:)];
+                self.displayLink.preferredFramesPerSecond = 60;
+                [self.displayLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+            }
+        });
+    };
+    NSLog(@"[SMW iOS] Connected controller assigned to player %lu",
+          (unsigned long)self.connectedControllers.count);
+}
+
+- (void)assignControllerPlayerIndexes {
+    for (NSUInteger i = 0; i < self.connectedControllers.count; ++i) {
+        GCController *controller = self.connectedControllers[i];
+        controller.playerIndex = (GCControllerPlayerIndex)(i + 1);
+    }
+    for (NSUInteger player = self.connectedControllers.count; player < 2; ++player) {
+        snesrecomp_ios_host_set_controller(&self->_host, (int)player, 0);
+    }
+}
+
+- (uint32_t)buttonsForController:(GCController *)controller {
+    GCExtendedGamepad *pad = controller.extendedGamepad;
+    if (!pad) return 0;
+    uint32_t mask = 0;
+    if (pad.buttonA.isPressed) mask |= SMWButtonB;
+    if (pad.buttonB.isPressed) mask |= SMWButtonA;
+    if (pad.buttonX.isPressed) mask |= SMWButtonY;
+    if (pad.buttonY.isPressed) mask |= SMWButtonX;
+    if (pad.leftShoulder.isPressed) mask |= SMWButtonL;
+    if (pad.rightShoulder.isPressed) mask |= SMWButtonR;
+    if (pad.buttonMenu.isPressed) mask |= SMWButtonStart;
+    if (pad.buttonOptions.isPressed) mask |= SMWButtonSelect;
+    if (pad.dpad.up.isPressed) mask |= SMWButtonUp;
+    if (pad.dpad.down.isPressed) mask |= SMWButtonDown;
+    if (pad.dpad.left.isPressed) mask |= SMWButtonLeft;
+    if (pad.dpad.right.isPressed) mask |= SMWButtonRight;
+    return mask;
+}
+
+- (void)pollControllerInputs {
+    if (!self.hostStarted) return;
+    for (NSUInteger i = 0; i < 2; ++i) {
+        uint32_t mask = i < self.connectedControllers.count
+            ? [self buttonsForController:self.connectedControllers[i]] : 0;
+        snesrecomp_ios_host_set_controller(&self->_host, (int)i, mask);
+    }
 }
 
 - (void)appWillResignActive {
