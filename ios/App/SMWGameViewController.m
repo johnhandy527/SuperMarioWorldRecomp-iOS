@@ -218,7 +218,7 @@ enum {
         if (snapshot.member_count < 2) [message appendString:@"\nWaiting for another player."];
         self.statusLabel.text = message;
         self.onlineButton.enabled = YES;
-    } else if (snapshot.status[0]) {
+    } else if ((snapshot.connected || snapshot.display_name[0]) && snapshot.status[0]) {
         self.statusLabel.text = [NSString stringWithUTF8String:snapshot.status];
         self.onlineButton.enabled = YES;
     }
