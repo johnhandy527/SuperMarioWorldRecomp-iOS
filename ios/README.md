@@ -39,10 +39,11 @@ SMW_IOS_BUNDLE_IDENTIFIER=com.yourcompany.smwcoop \
 sh ios/build_xcode.sh
 ```
 
-If `build-ios/generated/dispatch_v2.c` is absent, the script first uses the
-verified stock ROM at `ROM_PATH` with `title-coop.json` to generate the real
-AOT game code and apply the recipe's co-op image overlay. The ROM remains local;
-it is not committed or copied into the app bundle. The script then generates
+When `ROM_PATH` is set, the script uses the framework's `build_game.py`
+generation receipt to verify the ROM/recipe inputs and reuse or regenerate
+the real AOT game code with the co-op image overlay. Without `ROM_PATH`, it
+requires an existing `build-ios/generated/dispatch_v2.c`. The ROM remains
+local; it is not committed or copied into the app bundle. The script then generates
 `build-ios/SuperMarioWorldCoopIPad.xcodeproj` and builds the iOS app target
 with Xcode. Open that project in Xcode, select the connected iPad, choose your
 Apple Personal Team under Signing & Capabilities, and run the
