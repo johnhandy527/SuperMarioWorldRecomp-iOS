@@ -16,6 +16,7 @@ def before(source: str, first: str, second: str) -> None:
 def main() -> None:
     cmake = read("CMakeLists.txt")
     app = read("ios/App/SMWGameViewController.m")
+    audio = read("ios/App/SMWAudioOutput.m")
     delegate = read("ios/App/SMWAppDelegate.m")
     descriptor = read("src/ios/smw_ios_game.c")
     build = read("ios/build_xcode.sh")
@@ -27,6 +28,9 @@ def main() -> None:
     assert "snesrecomp_add_ios_game(${SMW_TARGET}" in cmake
     assert 'add_executable(${SMW_IOS_APP_TARGET} MACOSX_BUNDLE' in cmake
     assert "SuperMarioWorldCoopIPad" in cmake
+    assert "ios/App/SMWAudioOutput.m" in cmake
+    assert '"-framework AVFoundation"' in cmake
+    assert '"-framework AudioToolbox"' in cmake
     assert 'XCODE_ATTRIBUTE_IPHONEOS_DEPLOYMENT_TARGET "${SMW_IOS_MINIMUM_DEPLOYMENT_TARGET}"' in cmake
     assert 'set(SMW_IOS_MINIMUM_DEPLOYMENT_TARGET "14.0")' in cmake
     assert "SMW_COOP_BUILD=1" in cmake
@@ -60,6 +64,13 @@ def main() -> None:
     assert "pollControllerInputs" in app
     assert "snesrecomp_ios_host_set_controller" in app
     assert "buttonsForController" in app
+    assert "#import \"SMWAudioOutput.h\"" in app
+    assert "[self.audioOutput start:&audioError]" in app
+    assert "[self.audioOutput stop]" in app
+    assert "AudioUnitSetProperty" in audio
+    assert "kAudioUnitSubType_RemoteIO" in audio
+    assert "RtlRenderAudio((int16_t *)buffer->mData" in audio
+    assert "RtlSetAudioOutputRate" in audio
     assert "PpuBeginDrawing" in descriptor
     assert ".present = smw_ios_present_frame" in descriptor
     assert "smw_falcon_presentation_present" in descriptor
