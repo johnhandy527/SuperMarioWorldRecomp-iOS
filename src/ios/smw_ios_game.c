@@ -10,6 +10,7 @@
 #endif
 
 #include "common_cpu_infra.h"
+#include "snes/snes.h"
 #include "common_rtl.h"
 #include "desktop/host_engine.h"
 #include "host_paths.h"
@@ -56,6 +57,11 @@ typedef struct SmwIOSGameContext {
 } SmwIOSGameContext;
 
 static SmwIOSGameContext g_smw_ios_context;
+static uint32_t g_smw_ios_stock_frame[256 * 224];
+static uint32_t g_smw_ios_present_frame[256 * 224];
+static SmwIOSFrameCallback g_smw_ios_frame_callback;
+static void *g_smw_ios_frame_context;
+extern Ppu *g_ppu;
 
 #ifdef SMW_COOP_BUILD
 #define SMW_IOS_DISPLAY_NAME "Super Mario World Co-op"
@@ -71,8 +77,11 @@ static void smw_ios_rollback_frame(uint32_t input_word, uint32_t tick) {
    * already suppressed audio and the live SNES renderer. */
   bool was_drawing = PpuSetPixelsRequested(false);
   (void)snesrecomp_host_engine_run_frame(input_word);
-  if (g_rtl_game_info && g_rtl_game_info->draw_ppu_frame)
+  if (g_rtl_game_info && g_rtl_game_info->draw_ppu_frame && g_ppu) {
+    PpuBeginDrawing(g_ppu, (uint8_t *)g_smw_ios_stock_frame,
+                    256u * sizeof(uint32_t), kPpuRenderFlags_NewRenderer);
     g_rtl_game_info->draw_ppu_frame();
+  }
   PpuSetPixelsRequested(was_drawing);
 }
 #endif
@@ -201,6 +210,7 @@ static int smw_ios_start(void *opaque) {
   /* This is the dedicated two-player iOS build: activate the same native SMW
    * co-op runtime that the desktop plugin activates before machine startup. */
   SmwCoopEnable(true);
+  g_smw_video.enabled = false;
   /* The current engine has no SnesFree/host teardown entry point. Do not
    * attempt a second SnesInit in this process, even if the first boot fails. */
   ctx->boot_attempted = 1;
@@ -238,12 +248,28 @@ static void smw_ios_complete_raster_frame(void) {
   /* draw_ppu_frame is the guest raster pass: SMW's H/V IRQ and HDMA work must
    * run once per simulated frame even before the native surface is presented. */
   smw_falcon_presentation_prepare_ppu(g_ppu);
-  if (g_rtl_game_info && g_rtl_game_info->draw_ppu_frame)
+  if (g_ppu && g_rtl_game_info && g_rtl_game_info->draw_ppu_frame) {
+    PpuBeginDrawing(g_ppu, (uint8_t *)g_smw_ios_stock_frame,
+                    256u * sizeof(uint32_t), kPpuRenderFlags_NewRenderer);
     g_rtl_game_info->draw_ppu_frame();
+  }
   SnesReplaySessionRendered();
 #if SNESRECOMP_ENABLE_LUA
   smw_fire_stream_tick();
 #endif
+}
+
+static void smw_ios_present_frame(void *opaque) {
+  (void)opaque;
+  if (!g_smw_ios_frame_callback || !g_smw_ios_context.started)
+    return;
+  memcpy(g_smw_ios_present_frame, g_smw_ios_stock_frame,
+         sizeof(g_smw_ios_present_frame));
+  smw_falcon_presentation_present((uint8_t *)g_smw_ios_present_frame,
+                                  256u * sizeof(uint32_t), 256, 224);
+  g_smw_ios_frame_callback(g_smw_ios_frame_context,
+      (const uint8_t *)g_smw_ios_present_frame,
+      256u * sizeof(uint32_t), 256, 224);
 }
 
 static int smw_ios_run_frame(void *opaque, uint32_t player1, uint32_t player2) {
@@ -303,6 +329,7 @@ static const SnesIOSHostGame g_smw_ios_game = {
   .callbacks = {
     .start = smw_ios_start,
     .run_frame = smw_ios_run_frame,
+    .present = smw_ios_present_frame,
     .stop = smw_ios_stop,
   },
 };
@@ -332,6 +359,11 @@ int smw_ios_game_netplay_ready(void) {
 #else
   return 0;
 #endif
+}
+
+void smw_ios_game_set_frame_callback(SmwIOSFrameCallback callback, void *context) {
+  g_smw_ios_frame_callback = callback;
+  g_smw_ios_frame_context = context;
 }
 
 const SnesIOSHostGame *snesrecomp_ios_game(void) {
