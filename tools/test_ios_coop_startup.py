@@ -27,10 +27,18 @@ def main() -> None:
     before(SOURCE, "snes_rom_identity_check_image(", "CoopApplyPatch(")
     before(SOURCE, "CoopApplyPatch(", "snesrecomp_host_engine_boot(")
 
-    # Match desktop ready(): select and create the dedicated save root before
-    # co-op storage discovery/initial SRAM reads.
-    before(SOURCE, 'RtlSetSaveRoot("saves/ips-coop")', "SmwCoopPrepareStorage()")
-    before(SOURCE, "RtlEnsureSaveDir();", "SmwCoopPrepareStorage()")
+    # iOS must use the app's writable persistent Application Support folder,
+    # prove it can write there, and select the isolated namespace before SnesInit
+    # (which may read battery SRAM) and before co-op storage discovery.
+    assert 'Library/Application Support/SuperMarioWorldCoop/saves' in SOURCE
+    assert 'RtlSetSaveBaseRoot(base)' in SOURCE
+    assert 'RtlSetSaveRoot("saves/ips-coop")' in SOURCE
+    assert 'fopen(probe, "wb")' in SOURCE
+    before(SOURCE, "smw_ios_prepare_persistent_save_root()", "snesrecomp_host_engine_boot(")
+    before(SOURCE, "RtlSetSaveBaseRoot(base)", "RtlEnsureSaveDir()")
+    before(SOURCE, "RtlEnsureSaveDir();", 'fopen(probe, "wb")')
+    before(SOURCE, 'fopen(probe, "wb")', "snesrecomp_host_engine_boot(")
+    before(SOURCE, "snesrecomp_host_engine_boot(", "SmwCoopPrepareStorage()")
 
     assert "free(patched_rom);" in SOURCE
     assert "ctx->rom = patched_rom;" in SOURCE
