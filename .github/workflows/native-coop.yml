@@ -26,6 +26,8 @@ jobs:
           sudo apt-get install -y libsdl2-dev
       - name: Check iOS co-op startup contract
         run: python tools/test_ios_coop_startup.py
+      - name: Check native UIKit/Xcode app target
+        run: python tools/test_ios_app_target.py
       - name: Test roster, state, hooks and persistence
         run: |
           python tools/test_native_coop.py
