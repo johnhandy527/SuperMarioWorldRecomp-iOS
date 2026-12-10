@@ -278,19 +278,6 @@ static void SMWUIKitFrameCallback(void *context, const uint8_t *pixels,
     }
     [self.connectedControllers addObject:controller];
     [self assignControllerPlayerIndexes];
-    controller.controllerPausedHandler = ^(GCController *pausedController) {
-        (void)pausedController;
-        dispatch_async(dispatch_get_main_queue(), ^{
-            if (self.hostStarted) {
-                [self.displayLink invalidate];
-                self.displayLink = nil;
-                self.statusLabel.text = @"Controller pause requested. Resume with the on-screen Start button.";
-                self.displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(displayTick:)];
-                self.displayLink.preferredFramesPerSecond = 60;
-                [self.displayLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
-            }
-        });
-    };
     NSLog(@"[SMW iOS] Connected controller assigned to player %lu",
           (unsigned long)self.connectedControllers.count);
 }
