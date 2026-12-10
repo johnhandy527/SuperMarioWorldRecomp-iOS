@@ -2,6 +2,7 @@
 
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <QuartzCore/QuartzCore.h>
+#import <limits.h>
 #import "smw_ios_game.h"
 #import "ios_host.h"
 
@@ -27,7 +28,7 @@ enum {
 @property(nonatomic, strong) CADisplayLink *displayLink;
 @property(nonatomic, strong) NSMutableArray<UIButton *> *inputButtons;
 @property(nonatomic) SnesIOSHostState host;
-@property(nonatomic) uint32_t touchMasks[2];
+@property(nonatomic, strong) NSMutableArray<NSNumber *> *touchMasks;
 @property(nonatomic) BOOL hostStarted;
 @end
 
@@ -37,6 +38,7 @@ enum {
     [super viewDidLoad];
     self.view.backgroundColor = UIColor.blackColor;
     self.inputButtons = [NSMutableArray array];
+    self.touchMasks = [NSMutableArray arrayWithObjects:@0, @0, nil];
 
     UILabel *title = [[UILabel alloc] init];
     title.text = @"Super Mario World Co-op";
@@ -79,6 +81,7 @@ enum {
         [self.openButton.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
         [p1.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:12],
         [p1.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-12],
+        [p1.topAnchor constraintGreaterThanOrEqualToAnchor:self.openButton.bottomAnchor constant:24],
         [p1.bottomAnchor constraintEqualToAnchor:p2.topAnchor constant:-12],
         [p2.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:12],
         [p2.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-12],
@@ -189,16 +192,18 @@ enum {
     int player = (int)((unsigned)sender.tag >> 12);
     uint32_t mask = (uint32_t)sender.tag & 0x0fffu;
     if (player < 0 || player > 1) return;
-    self.touchMasks[player] |= mask;
-    if (self.hostStarted) snesrecomp_ios_host_set_touch(&self->_host, player, self.touchMasks[player]);
+    uint32_t buttons = self.touchMasks[player].unsignedIntValue | mask;
+    self.touchMasks[player] = @(buttons);
+    if (self.hostStarted) snesrecomp_ios_host_set_touch(&self->_host, player, buttons);
 }
 
 - (void)inputUp:(UIButton *)sender {
     int player = (int)((unsigned)sender.tag >> 12);
     uint32_t mask = (uint32_t)sender.tag & 0x0fffu;
     if (player < 0 || player > 1) return;
-    self.touchMasks[player] &= ~mask;
-    if (self.hostStarted) snesrecomp_ios_host_set_touch(&self->_host, player, self.touchMasks[player]);
+    uint32_t buttons = self.touchMasks[player].unsignedIntValue & ~mask;
+    self.touchMasks[player] = @(buttons);
+    if (self.hostStarted) snesrecomp_ios_host_set_touch(&self->_host, player, buttons);
 }
 
 - (void)appWillResignActive {
