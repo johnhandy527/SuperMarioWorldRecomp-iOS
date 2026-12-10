@@ -126,6 +126,9 @@ def main() -> None:
     assert "Xcode 27" in build
     assert "ROM_PATH" in build and "--generate-only" in build
     assert "SNESRECOMP_GENERATED_DIR" in build
+    assert 'if [ "${EXPORT_IPA:-0}" = "1" ]' in build
+    assert "xcodebuild -exportArchive" in build
+    assert "ExportOptions.plist" in build
     assert "-G Xcode" in build and "xcodebuild" in build and "devicectl device install app" in build
 
     print("Native UIKit/Xcode app target source contract: OK")
