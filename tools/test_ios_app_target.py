@@ -54,7 +54,7 @@ def main() -> None:
 
     before(app, "smw_ios_game_set_frame_callback", "smw_ios_game_configure")
     before(app, "smw_ios_game_configure", "snesrecomp_ios_host_start")
-    before(descriptor, "smw_ios_prepare_persistent_save_root()", "snesrecomp_host_engine_boot(")
+    before(descriptor, "if (!smw_ios_prepare_persistent_save_root())", "snesrecomp_host_engine_boot(")
     assert "CFBundlePackageType" in info and "<string>APPL</string>" in info
     assert "-G Xcode" in build and "xcodebuild" in build and "devicectl device install app" in build
 
