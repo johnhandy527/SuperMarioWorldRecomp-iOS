@@ -90,38 +90,38 @@ static int smw_ios_prepare_persistent_save_root(void) {
       snprintf(base, sizeof(base),
                "%s/Library/Application Support/SuperMarioWorldCoop/saves",
                home) >= (int)sizeof(base)) {
-    fprintf(stderr, "[SMW iOS] Could not resolve the app's persistent save directory\\n");
+    fprintf(stderr, "[SMW iOS] Could not resolve the app's persistent save directory\n");
     return 0;
   }
   if (!RtlSetSaveBaseRoot(base)) {
-    fprintf(stderr, "[SMW iOS] Could not configure the persistent save root\\n");
+    fprintf(stderr, "[SMW iOS] Could not configure the persistent save root\n");
     return 0;
   }
   RtlSetSaveRoot("saves/ips-coop");
   if (strncmp(RtlSaveRoot(), base, strlen(base)) != 0 ||
       strstr(RtlSaveRoot(), "/ips-coop") == NULL) {
-    fprintf(stderr, "[SMW iOS] Co-op save root escaped the app data directory\\n");
+    fprintf(stderr, "[SMW iOS] Co-op save root escaped the app data directory\n");
     return 0;
   }
   RtlEnsureSaveDir();
   if (snprintf(probe, sizeof(probe), "%s/.ios_write_probe", RtlSaveRoot()) >=
       (int)sizeof(probe)) {
-    fprintf(stderr, "[SMW iOS] Persistent save probe path is too long\\n");
+    fprintf(stderr, "[SMW iOS] Persistent save probe path is too long\n");
     return 0;
   }
   FILE *file = fopen(probe, "wb");
   if (!file) {
-    fprintf(stderr, "[SMW iOS] Persistent save directory is not writable: %s\\n",
+    fprintf(stderr, "[SMW iOS] Persistent save directory is not writable: %s\n",
             RtlSaveRoot());
     return 0;
   }
   int ok = fclose(file) == 0;
   remove(probe);
   if (!ok) {
-    fprintf(stderr, "[SMW iOS] Could not close persistent save probe\\n");
+    fprintf(stderr, "[SMW iOS] Could not close persistent save probe\n");
     return 0;
   }
-  fprintf(stderr, "[SMW iOS] Persistent co-op saves: %s\\n", RtlSaveRoot());
+  fprintf(stderr, "[SMW iOS] Persistent co-op saves: %s\n", RtlSaveRoot());
   return 1;
 }
 #else
@@ -130,7 +130,7 @@ static int smw_ios_prepare_persistent_save_root(void) {
   if (!strcmp(RtlSaveRoot(), "saves"))
     RtlSetSaveRoot("saves/ips-coop");
   RtlEnsureSaveDir();
-  return RtlSaveRoot()[0] != '\\0';
+  return RtlSaveRoot()[0] != '\0';
 }
 #endif
 #endif
