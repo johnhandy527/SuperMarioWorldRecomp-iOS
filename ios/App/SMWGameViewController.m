@@ -23,6 +23,7 @@ enum {
 
 @interface SMWGameViewController () <UIDocumentPickerDelegate>
 @property(nonatomic, strong) UILabel *statusLabel;
+@property(nonatomic, strong) UIImageView *gameImageView;
 @property(nonatomic, strong) UIButton *openButton;
 @property(nonatomic, strong) NSData *romData;
 @property(nonatomic, strong) CADisplayLink *displayLink;
@@ -30,7 +31,14 @@ enum {
 @property(nonatomic) SnesIOSHostState host;
 @property(nonatomic, strong) NSMutableArray<NSNumber *> *touchMasks;
 @property(nonatomic) BOOL hostStarted;
+- (void)renderFramePixels:(const uint8_t *)pixels pitch:(size_t)pitch width:(int)width height:(int)height;
 @end
+
+static void SMWUIKitFrameCallback(void *context, const uint8_t *pixels,
+                                  size_t pitch, int width, int height) {
+    SMWGameViewController *controller = (__bridge SMWGameViewController *)context;
+    [controller renderFramePixels:pixels pitch:pitch width:width height:height];
+}
 
 @implementation SMWGameViewController
 
@@ -56,6 +64,13 @@ enum {
     self.statusLabel.translatesAutoresizingMaskIntoConstraints = NO;
     [self.view addSubview:self.statusLabel];
 
+    self.gameImageView = [[UIImageView alloc] init];
+    self.gameImageView.backgroundColor = UIColor.blackColor;
+    self.gameImageView.contentMode = UIViewContentModeScaleAspectFit;
+    self.gameImageView.layer.magnificationFilter = kCAFilterNearest;
+    self.gameImageView.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:self.gameImageView];
+
     self.openButton = [UIButton buttonWithType:UIButtonTypeSystem];
     [self.openButton setTitle:@"Open ROM (.sfc / .smc)" forState:UIControlStateNormal];
     self.openButton.titleLabel.font = [UIFont boldSystemFontOfSize:18];
@@ -79,9 +94,14 @@ enum {
         [self.statusLabel.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-24],
         [self.openButton.topAnchor constraintEqualToAnchor:self.statusLabel.bottomAnchor constant:18],
         [self.openButton.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+        [self.gameImageView.topAnchor constraintEqualToAnchor:self.openButton.bottomAnchor constant:12],
+        [self.gameImageView.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+        [self.gameImageView.widthAnchor constraintLessThanOrEqualToAnchor:self.view.widthAnchor multiplier:0.60],
+        [self.gameImageView.heightAnchor constraintLessThanOrEqualToAnchor:self.view.heightAnchor multiplier:0.42],
+        [self.gameImageView.widthAnchor constraintEqualToAnchor:self.gameImageView.heightAnchor multiplier:256.0/224.0],
         [p1.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:12],
         [p1.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-12],
-        [p1.topAnchor constraintGreaterThanOrEqualToAnchor:self.openButton.bottomAnchor constant:24],
+        [p1.topAnchor constraintGreaterThanOrEqualToAnchor:self.gameImageView.bottomAnchor constant:12],
         [p1.bottomAnchor constraintEqualToAnchor:p2.topAnchor constant:-12],
         [p2.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:12],
         [p2.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-12],
@@ -159,6 +179,7 @@ enum {
         return;
     }
 
+    smw_ios_game_set_frame_callback(SMWUIKitFrameCallback, (__bridge void *)self);
     const SnesIOSHostGame *game = NULL;
     if (smw_ios_game_configure((uint8_t *)data.bytes, data.length, url.path.UTF8String, &game) != 0 ||
         !game || snesrecomp_ios_host_start(&self->_host, game) != 0) {
@@ -176,6 +197,22 @@ enum {
     [self.displayLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
     /* Keep the security-scoped import alive while MSU-1 sidecar paths may be read. */
     (void)scoped;
+}
+
+- (void)renderFramePixels:(const uint8_t *)pixels pitch:(size_t)pitch width:(int)width height:(int)height {
+    if (!pixels || width <= 0 || height <= 0 || pitch < (size_t)width * 4u) return;
+    NSData *frame = [NSData dataWithBytes:pixels length:pitch * (size_t)height];
+    CGDataProviderRef provider = CGDataProviderCreateWithCFData((__bridge CFDataRef)frame);
+    CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();
+    CGBitmapInfo bitmapInfo = kCGBitmapByteOrder32Little | kCGImageAlphaNoneSkipFirst;
+    CGImageRef image = CGImageCreate((size_t)width, (size_t)height, 8, 32, pitch,
+        colorSpace, bitmapInfo, provider, NULL, false, kCGRenderingIntentDefault);
+    if (image) {
+        self.gameImageView.image = [UIImage imageWithCGImage:image];
+        CGImageRelease(image);
+    }
+    CGColorSpaceRelease(colorSpace);
+    CGDataProviderRelease(provider);
 }
 
 - (void)displayTick:(CADisplayLink *)link {
