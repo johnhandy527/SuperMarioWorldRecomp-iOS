@@ -34,6 +34,7 @@ def main() -> None:
     assert 'RtlSetSaveBaseRoot(base)' in SOURCE
     assert 'RtlSetSaveRoot("saves/ips-coop")' in SOURCE
     assert 'fopen(probe, "wb")' in SOURCE
+    before(SOURCE, "if (!smw_ios_prepare_persistent_save_root())", "CoopApplyPatch(")
     before(SOURCE, "if (!smw_ios_prepare_persistent_save_root())", "snesrecomp_host_engine_boot(")
     before(SOURCE, "RtlSetSaveBaseRoot(base)", "RtlEnsureSaveDir()")
     before(SOURCE, "RtlEnsureSaveDir();", 'fopen(probe, "wb")')
