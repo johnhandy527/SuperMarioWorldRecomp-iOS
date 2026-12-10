@@ -25,10 +25,12 @@ From the repository root on a Mac with Xcode and CMake installed, first generate
 
 ```sh
 ROM_PATH="/absolute/path/to/verified-super-mario-world.smc"
-python3 snesrecomp/tools/regen_project.py \
-  --project-root "$PWD" \
+python3 snesrecomp/tools/build_game.py \
+  --title "$PWD" \
   --rom "$ROM_PATH" \
-  --out-dir "$PWD/build-ios-xcode/generated"
+  --build-dir "$PWD/build-ios-xcode" \
+  --cache "$HOME/.cache/snesrecomp" \
+  --generate-only
 
 cmake -S . -B build-ios-xcode -G Xcode \
   -DCMAKE_SYSTEM_NAME=iOS \
