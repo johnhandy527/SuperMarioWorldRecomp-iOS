@@ -44,8 +44,8 @@ generation receipt to verify the ROM/recipe inputs and reuse or regenerate
 the real AOT game code with the co-op image overlay. Without `ROM_PATH`, it
 requires an existing `build-ios/generated/dispatch_v2.c`. The ROM remains
 local; it is not committed or copied into the app bundle. The script then generates
-`build-ios/SuperMarioWorldCoopIPad.xcodeproj` and builds the iOS app target
-with Xcode. Open that project in Xcode, select the connected iPad, choose your
+This requires Xcode 27 and generates `build-ios/SuperMarioWorldCoopIPad.xcodeproj`.
+The script builds the iOS app target with that Xcode toolchain. Open that project in Xcode, select the connected iPad, choose your
 Apple Personal Team under Signing & Capabilities, and run the
 `SuperMarioWorldCoopIPad` scheme.
 
