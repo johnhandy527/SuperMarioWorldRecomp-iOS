@@ -97,6 +97,12 @@ def main() -> None:
     assert "lobby.in_lobby && !lobby.session_started" in app
     assert "g_launch_attempted" in lobby
     assert "showOnlineMenu" in app
+    # Objective-C method bodies must live in the implementation, not the class extension.
+    extension = app.split("@end", 1)[0]
+    assert "{\n" not in extension[extension.index("@interface SMWGameViewController"):]
+    assert app.count("@implementation SMWGameViewController") == 1
+    assert app.index("@implementation SMWGameViewController") < app.index("- (void)showOnlineMenu {")
+    assert "else if (!snapshot.service_ready)" in app
     assert "toggleLobbyReady" in app
     assert "startLobbyMatch" in app
     before(app, "if (lobby.in_lobby && !lobby.session_started) return;", "snesrecomp_ios_host_iterate")
