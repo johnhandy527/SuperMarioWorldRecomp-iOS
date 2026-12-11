@@ -100,6 +100,33 @@ the following:
    fallback. The iOS port must not silently enable rollback until these tests
    pass on the actual pinned submodule revision.
 
+## Session recovery gate
+
+A session must recover from a lost, reordered, or vanished peer without
+advancing a frame while the peer is not admitted or leaving stale input in
+the pipeline.
+
+Build and run the framework harnesses on the pinned submodule revision:
+
+```sh
+cmake -S snesrecomp/lib/recomp-net -B build-net-tests \
+  -DRNET_BUILD_EXAMPLES=OFF -DCMAKE_BUILD_TYPE=Release
+cmake --build build-net-tests --target session_state_test state_replay_test
+./build-net-tests/session_state_test
+./build-net-tests/state_replay_test
+```
+
+`session_state_test` drops and reorders `STATE_` datagrams, loses chunks and
+acks, and vanishes a seat until the host drops it from a transfer.
+`state_replay_test` covers the `hard_resync` epoch reset. The gate passes when:
+
+- the host drops the vanished seat and the transfer completes;
+- the hard resync resets the simulation tick and both peers agree on the
+  published inputs after the reset;
+- no seat admits a frame while a state transfer is open.
+
+This is a portable gate. It does not require a two-iPad run.
+
 ## iOS host work
 
 Create a host target that reuses the shared runner and game sources while
