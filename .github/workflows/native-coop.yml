@@ -20,6 +20,7 @@ jobs:
         run: |
           git submodule update --init snesrecomp recomp-ui
           git -C snesrecomp submodule update --init external/shared-cores/recomp-mod-core
+          git -C snesrecomp submodule update --init lib/recomp-net
       - name: Install portable worker dependency
         run: |
           sudo apt-get update -qq
@@ -33,5 +34,7 @@ jobs:
           python tools/test_coop_storage_queue.py --sdl 2
           python tools/test_rom_loading_ips.py
           cc -std=c11 -Wall -Wextra -Werror -Isrc/ios test/ios/ios_input_mapping_test.c -o /tmp/ios-input-test && /tmp/ios-input-test
+      - name: Test packet loss, latency, jitter and reconnection under rollback
+        run: python tools/test_net_impairment.py
       - name: Test incomplete installs and saved co-op selection
         run: python tools/test_mod_catalog.py
