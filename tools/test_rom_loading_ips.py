@@ -21,8 +21,12 @@ def main():
             '-ffunction-sections', '-fdata-sections',
             '-Isrc', '-Isnesrecomp/runner/src',
             '-Isnesrecomp/external/shared-cores/recomp-mod-core/include',
-            'test/rom/rom_loading_ips_test.c', 'src/coop_patch.c',
-            str(RUNNER / 'rom_identity.c'), str(RUNNER / 'sha256.c'),
+            'test/rom/rom_loading_ips_test.c', 'test/rom/sha256_compute_shim.c',
+            'src/coop_patch.c',
+            str(RUNNER / 'rom_identity.c'),
+            # Not runner/src/sha256.c: it delegates to rmod_sha256_bytes in
+            # recomp-mod-core's C++ runtime.cpp. The shim above provides the
+            # same sha256_compute() contract via rmod_sha256_compute().
             str(ROOT / 'snesrecomp/external/shared-cores/recomp-mod-core/src/rmod_sha256.c'),
             str(RUNNER / 'sha1.c'), str(RUNNER / 'crc32.c'),
             str(RUNNER / 'content_patch.c'),
