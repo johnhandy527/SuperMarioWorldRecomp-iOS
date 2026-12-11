@@ -23,6 +23,7 @@ def main():
             '-Isnesrecomp/external/shared-cores/recomp-mod-core/include',
             'test/rom/rom_loading_ips_test.c', 'src/coop_patch.c',
             str(RUNNER / 'rom_identity.c'), str(RUNNER / 'sha256.c'),
+            str(ROOT / 'snesrecomp/external/shared-cores/recomp-mod-core/src/rmod_sha256.c'),
             str(RUNNER / 'sha1.c'), str(RUNNER / 'crc32.c'),
             str(RUNNER / 'content_patch.c'),
             '-Wl,--gc-sections', '-o', str(exe)], cwd=ROOT, check=True)
