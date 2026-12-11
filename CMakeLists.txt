@@ -176,7 +176,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
         XCODE_ATTRIBUTE_PRODUCT_NAME "Super Mario World Recomp"
         XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2"
         XCODE_ATTRIBUTE_SUPPORTS_MACCATALYST "NO"
-        XCODE_ATTRIBUTE_IPHONEOS_DEPLOYMENT_TARGET "14.0"
+        # Xcode 27 dropped iOS < 15.0 deployment targets (supported range
+        # 15.0-27.1.x); 15.0 is the minimum that builds on both toolchains.
+        XCODE_ATTRIBUTE_IPHONEOS_DEPLOYMENT_TARGET "15.0"
         XCODE_ATTRIBUTE_GENERATE_INFOPLIST_FILE "NO")
 else()
     # Preserve the established desktop executable, SDL host, launcher,

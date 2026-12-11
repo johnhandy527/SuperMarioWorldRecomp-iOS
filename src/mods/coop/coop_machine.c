@@ -405,6 +405,23 @@ bool coop_machine_save(const CoopMachine *m,void *data,size_t capacity) {
     }
     put32(p+at,crc(p,at));return true;
 }
+bool coop_machine_digest(const CoopMachine *m,uint32_t *out_digest) {
+    /* Digesting is called on the simulation thread. Reuse one canonical
+     * serializer buffer so the digest domain cannot drift from snapshot data. */
+    static uint8_t *scratch;
+    static size_t capacity;
+    if(!out_digest)return false;
+    size_t n=coop_machine_save_size(m);
+    if(!n)return false;
+    if(capacity<n) {
+        uint8_t *next=realloc(scratch,n);
+        if(!next)return false;
+        scratch=next;capacity=n;
+    }
+    if(!coop_machine_save(m,scratch,capacity))return false;
+    *out_digest=u32(scratch+n-TRAILER);
+    return true;
+}
 bool coop_machine_load(CoopMachine *m,const void *data,size_t size) {
     if(!m || !data || size<HEADER+TRAILER)return false;
     const uint8_t *p=data;

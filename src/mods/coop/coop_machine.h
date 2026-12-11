@@ -108,6 +108,8 @@ CoopPlacedEgg *coop_placed_egg(CoopMachine *m,unsigned level,unsigned x,unsigned
                              unsigned load_index);
 size_t coop_machine_save_size(const CoopMachine *m);
 bool coop_machine_save(const CoopMachine *m, void *data, size_t capacity);
+/* Canonical CRC32 of every serialized deterministic machine field. */
+bool coop_machine_digest(const CoopMachine *m, uint32_t *out_digest);
 /* Transactional: failure leaves both policy and native images untouched. */
 bool coop_machine_load(CoopMachine *m, const void *data, size_t size);
 /* Cross-check native mouth indices before a snapshot touches the live guest.
