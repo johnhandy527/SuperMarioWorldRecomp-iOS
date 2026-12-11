@@ -22,7 +22,7 @@ on:
   # workflow to be present on the default branch; this lane is being
   # brought up on the PR stack first.
   push:
-    branches: [ios/touch-controller-input]
+    branches: [ios/touch-controller-input, audit/deterministic-ios-frame-clock]
     paths:
       - ".github/workflows/ios-generated-game-xcode27.yml"
       - "CMakeLists.txt"
@@ -102,13 +102,27 @@ jobs:
             -sdk iphoneos \
             -destination "generic/platform=iOS" \
             -archivePath "$RUNNER_TEMP/SMWRecompIOS-Generated.xcarchive" \
+            -derivedDataPath "$RUNNER_TEMP/SMWRecompIOS-Generated-DerivedData" \
             CODE_SIGNING_ALLOWED=NO \
             SKIP_INSTALL=NO \
             archive
 
       - name: Validate app bundle and create unsigned IPA container
         run: |
-          APP="$(find "$RUNNER_TEMP/SMWRecompIOS-Generated.xcarchive/Products/Applications" -maxdepth 1 -type d -name '*.app' -print -quit)"
+          ARCHIVE_APP="$RUNNER_TEMP/SMWRecompIOS-Generated.xcarchive/Products/Applications"
+          APP=""
+          if [ -d "$ARCHIVE_APP" ]; then
+            APP="$(find "$ARCHIVE_APP" -maxdepth 1 -type d -name '*.app' -print -quit)"
+          fi
+          # Some generated CMake/Xcode app schemes leave the unsigned app in
+          # ArchiveIntermediates/UninstalledProducts even when archive succeeds
+          # (same fallback as ios-app-build.yml). Package that exact built
+          # product rather than assuming Products/Applications was populated.
+          if [ -z "$APP" ]; then
+            APP="$(find "$RUNNER_TEMP/SMWRecompIOS-Generated-DerivedData" \
+              -path '*/ArchiveIntermediates/SMWRecompIOS/IntermediateBuildFilesPath/UninstalledProducts/iphoneos/*.app' \
+              -prune -print -quit)"
+          fi
           test -n "$APP"
           test -d "$APP"
           EXECUTABLE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist")"
