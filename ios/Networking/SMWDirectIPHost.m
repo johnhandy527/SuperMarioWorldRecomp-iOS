@@ -45,7 +45,7 @@ static const NSUInteger kSMWMaximumHandshakeBytes = 1024;
       [self reportListening:NO peer:NO message:@"Port must be between 1 and 65535."];
       return;
     }
-    nw_parameters_t parameters = NW_PARAMETERS_DEFAULT_CONFIGURATION;
+    nw_parameters_t parameters = nw_parameters_allocate(NW_PARAMETERS_DEFAULT_CONFIGURATION);
     nw_listener_t listener = nw_listener_create_with_port(port.UTF8String, parameters);
     if (!listener) {
       [self reportListening:NO peer:NO message:@"Could not create the TCP host listener."];
