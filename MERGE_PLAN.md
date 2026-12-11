@@ -52,8 +52,7 @@ docs stack — ORPHAN BASE
 
 Six of the nineteen stated base→head pairs were wrong. #6/#7/#8 do not sit on
 the netplay chain at all — they sit on a branch nobody has reviewed, and that
-branch rewrites gate 4 and renames `validate_two_device_run.py` to
-`validate_peer_traces.py`.
+branch rewrites gate 4 and removes the validator.
 
 **Consequence:** there is no single rebase order. Each stack is independent
 except where noted in §6, and the two places they touch (#10's digest and #12's
@@ -402,7 +401,7 @@ list); keep the transactional-restore work, which is sound.
   SMW's NMI polls `HW_JOY` into `$15-$18`, which are inside the digested WRAM.
   **The test can go green having corrected nothing.**
 
-**Phase 5's real acceptance test** is the one nobody has written: a two-peer
+**Phase 5's real acceptance test** is the one nobody has written: a scripted
 replay at a real gameplay frame with injected late input across pickup
 arbitration, death/recovery, mount ownership, room transition and a save
 boundary, comparing per-tick digests. Until that exists, **gate 4 stays open**

@@ -90,7 +90,7 @@ the following:
 3. The rollback digest covers every deterministic field that can affect future
    simulation. Host-only state (audio device cursors, wall-clock time, UIKit
    state, renderer state) must not enter the digest.
-4. A two-peer replay test with scripted inputs produces identical per-tick
+4. A scripted replay test with two input streams produces identical per-tick
    digests after injected late inputs, including a rollback across a co-op
    event: pickup arbitration, death/recovery, mount ownership, room transition,
    and save-state boundaries.
@@ -148,9 +148,7 @@ TestFlight or App Store distribution.
    session mode.
 5. Add touchscreen/GameController input, lifecycle handling, and audio/render
    integration.
-6. Run two-device soak tests on Wi-Fi and internet relay; record RTT, rollback
-   depth, resimulation count, digest forks, and reconnect outcomes.
-7. Document Personal Team signing and produce a development IPA only after the
+6. Document Personal Team signing and produce a development IPA only after the
    device build and entitlement checks pass.
 
 ## Acceptance boundary

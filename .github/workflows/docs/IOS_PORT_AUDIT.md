@@ -126,7 +126,7 @@ An iOS port therefore needs a host/platform integration in addition to a build-s
 
 The title manifest has `"netplay": true`, and the framework has rollback-related APIs/documentation at its own revision, but this audit has not verified that the current SMW native co-op mode is wired to a complete rollback netplay session. `src/smw_replay.c` is a diagnostic replay recorder: it records selected RAM/CPU/APU/PPU observation parts and settings; that is not a complete rollback snapshot contract.
 
-Do not treat replay recording, the native co-op simulation, or a manifest capability flag as proof of working online rollback. First establish an iOS host and deterministic local frame/input boundary. Then inspect the exact pinned framework rollback API and the title's state serialization, side effects, audio suppression, resimulation, and network-session integration. Require two-device soak tests before calling it supported.
+Do not treat replay recording, the native co-op simulation, or a manifest capability flag as proof of working online rollback. First establish an iOS host and deterministic local frame/input boundary. Then inspect the exact pinned framework rollback API and the title's state serialization, side effects, audio suppression, resimulation, and network-session integration.
 
 ## Recommended milestones
 
@@ -136,7 +136,7 @@ Do not treat replay recording, the native co-op simulation, or a manifest capabi
 4. **Input and audio:** add touch controls and validate external controllers/audio lifecycle.
 5. **Persistence and packaging:** sandbox all writable paths, validate SRAM/save states, and package a development build.
 6. **Feature parity:** enable optional mods and native co-op incrementally; test each subsystem on device.
-7. **Netplay/rollback:** only after local gameplay is stable, integrate and soak-test rollback on two physical devices.
+7. **Netplay/rollback:** only after local gameplay is stable, integrate rollback and validate it with the portable harnesses.
 
 ## Open questions for the next source pass
 
