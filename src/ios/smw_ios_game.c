@@ -34,9 +34,7 @@
 
 extern const RtlGameInfo kSmwGameInfo;
 extern void SmwRendererInstallHooks(void);
-/* Defined by src/mods/smw_coop_plugin.c. The UIKit host has no launcher Mods
- * view, so it registers the co-op activation callbacks here instead of through
- * the plugin constructor macro. */
+/* UIKit has no launcher Mods view, so register native co-op callbacks before boot. */
 extern int smw_coop_plugin_register(void);
 
 typedef struct SmwIOSGameContext {
@@ -65,6 +63,7 @@ static uint8_t g_smw_ios_pixels[256u * 224u * 4u];
 
 #if defined(SNESRECOMP_NET_ROLLBACK)
 static void smw_ios_raster_pass(uint32_t frame);
+static void smw_ios_complete_raster_frame(uint32_t frame);
 
 static void smw_ios_rollback_frame(uint32_t input_word, uint32_t tick) {
   /* Use exactly the same title-frame hooks and raster boundary as live
@@ -96,13 +95,9 @@ static int smw_ios_start(void *opaque) {
 
   smw_game_runtime_rom_loaded(ctx->rom, ctx->rom_size);
   if (smw_coop_plugin_register() != 0)
-    fprintf(stderr, "[SMW iOS] co-op plugin registration failed\n");
-  /* A framework setup-host build (no ROM-generated funcs.h or dispatch table)
-   * cannot run guest code. Refuse to claim a boot instead of presenting a
-   * frozen screen. A real build never defines SNESRECOMP_SETUP_HOST. */
+    fprintf(stderr, "[SMW iOS] co-op plugin registration failed\\n");
 #if defined(SNESRECOMP_SETUP_HOST)
-  fprintf(stderr, "[SMW iOS] this build has no recompiled SMW code; "
-                  "generate it from a ROM before playing\n");
+  fprintf(stderr, "[SMW iOS] setup-host builds do not contain generated SMW code; regenerate from the verified ROM\\n");
   return -1;
 #endif
 
@@ -147,14 +142,9 @@ static void smw_ios_raster_pass(uint32_t frame) {
     g_rtl_game_info->draw_ppu_frame();
 }
 
-/* One completed simulation tick: the deterministic raster pass, then the
- * per-player frame end hooks. player1/player2 are the twelve-bit pad state the
- * guest just consumed, so netplay post-frame sync sees the same inputs the
- * live and rollback paths ran with. */
-static void smw_ios_complete_raster_frame(uint32_t frame, uint16_t player1,
-                                          uint16_t player2) {
+static void smw_ios_complete_raster_frame(uint32_t frame) {
   smw_ios_raster_pass(frame);
-  smw_game_runtime_end_sim_frame(NULL, frame, player1, player2);
+  smw_game_runtime_end_sim_frame(NULL, frame);
   smw_game_runtime_after_frame();
 }
 
@@ -182,11 +172,8 @@ static int smw_ios_run_frame(void *opaque, uint32_t player1, uint32_t player2) {
     int local_player = snes_netplay_input_player();
     uint32_t local_word = local_player == 1 ? player2 : player1;
     snes_netplay_stage_local((uint16_t)(local_word & 0x0fffu));
-    if (!snes_netplay_poll_admit()) {
-      /* Not admitted: the guest does not run and no simulation frame is
-       * consumed. Present the last completed frame and service the network. */
+    if (!snes_netplay_poll_admit())
       return SNES_IOS_FRAME_STALLED;
-    }
 
     frame = snes_netplay_sim_tick();
     uint32_t network_word = snes_netplay_published_inputs() |
@@ -194,8 +181,7 @@ static int smw_ios_run_frame(void *opaque, uint32_t player1, uint32_t player2) {
     if (!SmwRunHostFrame(network_word))
       return SNES_IOS_FRAME_ERROR; /* an admitted network tick may not be dropped */
 
-    smw_ios_complete_raster_frame(frame, (uint16_t)(player1 & 0x0fffu),
-                                  (uint16_t)(player2 & 0x0fffu));
+    smw_ios_complete_raster_frame(frame);
     snes_netplay_finish_frame();
     ctx->simulation_tick = frame + 1u;
     return SNES_IOS_FRAME_ADVANCED;
@@ -207,8 +193,7 @@ static int smw_ios_run_frame(void *opaque, uint32_t player1, uint32_t player2) {
       (3u << 30);
   if (!SmwRunHostFrame(word))
     return SNES_IOS_FRAME_STALLED;
-  smw_ios_complete_raster_frame(frame, (uint16_t)(player1 & 0x0fffu),
-                                (uint16_t)(player2 & 0x0fffu));
+  smw_ios_complete_raster_frame(frame);
   ctx->simulation_tick = frame + 1u;
   return SNES_IOS_FRAME_ADVANCED;
 }
@@ -216,29 +201,41 @@ static int smw_ios_run_frame(void *opaque, uint32_t player1, uint32_t player2) {
 static void smw_ios_present(void *opaque) {
 #if SMW_IOS_HAS_METAL_PRESENTER
   (void)opaque;
-  SMWMetalRendererPresent(g_smw_ios_pixels, 256, 224, 256 * 4);
+  if (g_ppu && g_ppu->renderBuffer)
+    smw_ios_metal_renderer_present(g_ppu->renderBuffer, 256, 224, g_ppu->renderPitch);
 #else
   (void)opaque;
 #endif
 }
 
-int smw_ios_game_is_running(void) { return g_smw_ios_context.started; }
-
-/* The framework never enters guest code without a local ROM. An unplayable
- * setup-host build reports that clearly instead of pretending to boot. */
-const char *smw_ios_game_ui_pretty_name(void) { return SMW_IOS_DISPLAY_NAME; }
+static void smw_ios_stop(void *opaque) {
+  SmwIOSGameContext *ctx = (SmwIOSGameContext *)opaque;
+  if (!ctx || !ctx->started)
+    return;
+#if defined(SNESRECOMP_NET_ROLLBACK)
+  smw_ios_game_stop_direct_ip_netplay();
+  snes_netplay_rb_set_replay_frame(NULL);
+  ctx->rollback_callback_bound = 0;
+#endif
+  smw_game_runtime_shutdown();
+  SmwCoopEnable(false);
+  ctx->started = 0;
+  ctx->machine = NULL;
+}
 
 static const SnesIOSHostGame g_smw_ios_game = {
-    .title = SMW_IOS_DISPLAY_NAME,
+  .display_name = SMW_IOS_DISPLAY_NAME,
+  .context = &g_smw_ios_context,
+  .callbacks = {
     .start = smw_ios_start,
     .run_frame = smw_ios_run_frame,
     .present = smw_ios_present,
-    .save_requested = NULL,
+    .stop = smw_ios_stop,
+  },
 };
 
-int smw_ios_game_activate(const uint8_t *rom, size_t rom_size,
-                          const char *rom_path,
-                          const SnesIOSHostGame **out_game) {
+int smw_ios_game_configure(uint8_t *rom, size_t rom_size, const char *rom_path,
+                           const SnesIOSHostGame **out_game) {
   if (out_game) *out_game = NULL;
   if (!rom || !rom_size || rom_size > INT_MAX || !rom_path ||
       !rom_path[0] || !out_game || g_smw_ios_context.started || g_smw_ios_context.boot_attempted ||
