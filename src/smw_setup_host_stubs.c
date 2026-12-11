@@ -119,4 +119,5 @@ FalconPresentationPose smw_falcon_presentation_pose_for_state(
 void smw_falcon_restore_selection(int restored_foreign_state) {
     (void)restored_foreign_state;
 }
-void SmwFalconOnStateLoaded(void) {}
+/* SmwFalconOnStateLoaded is defined by overrides/falcon/falcon_smw_adapter.c,
+ * which the setup-host build also compiles; a stub here duplicates it. */

@@ -32,7 +32,7 @@ class IOSFrameClockContractTests(unittest.TestCase):
         stall = source.index("return SNES_IOS_FRAME_STALLED;", admit)
         complete = source.index("smw_ios_complete_raster_frame(frame);", admit)
         self.assertLess(stall, complete)
-        offline = source.index("if (!snesrecomp_host_engine_run_frame(word))")
+        offline = source.index("if (!SmwRunHostFrame(word))")
         offline_stall = source.index("return SNES_IOS_FRAME_STALLED;", offline)
         offline_complete = source.index("smw_ios_complete_raster_frame(frame);", offline)
         self.assertLess(offline_stall, offline_complete)

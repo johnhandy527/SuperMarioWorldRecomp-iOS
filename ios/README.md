@@ -80,9 +80,12 @@ without advancing simulation. It also registers the SMW rollback replay
 callback and retains the existing extra-state save/load, snapshot identity,
 and preflight hooks.
 
-The native app source currently provides UIKit lifecycle handling, a
-CADisplayLink host loop, document-based ROM selection, and Metal frame
-presentation. Native audio-session integration, complete touch/controller
-input UI, and the iOS online transport/session lifecycle still require
-implementation and device validation. No verified online rollback session or
-physical-iPad run is claimed by the app archive workflow.
+The current native app source includes UIKit lifecycle handling, a
+CADisplayLink host loop, document-based ROM selection with ROM identity
+verification, Metal frame presentation, on-screen SNES controls, two external
+GameController seats, and AVAudioEngine output with interruption and route
+recovery. These are source-level implementations; they still require an
+Xcode build and physical-iPad runtime validation. The persistent iOS save
+location and save/restore behavior must also be verified against the actual
+native host's writable application container before saves can be called
+complete. Online rollback validation is not part of this project scope.
