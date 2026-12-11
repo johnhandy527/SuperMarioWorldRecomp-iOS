@@ -45,7 +45,12 @@ static const NSUInteger kSMWMaximumHandshakeBytes = 1024;
       [self reportListening:NO peer:NO message:@"Port must be between 1 and 65535."];
       return;
     }
-    nw_parameters_t parameters = nw_parameters_allocate(NW_PARAMETERS_DEFAULT_CONFIGURATION);
+    // iOS 26.5 SDK removed nw_parameters_allocate/create_tcp from the public
+    // headers; plain TCP is a generic parameters object with TCP options
+    // prepended onto its default protocol stack.
+    nw_parameters_t parameters = nw_parameters_create();
+    nw_protocol_stack_t stack = nw_parameters_copy_default_protocol_stack(parameters);
+    nw_protocol_stack_prepend_application_protocol(stack, nw_tcp_create_options());
     nw_listener_t listener = nw_listener_create_with_port(port.UTF8String, parameters);
     if (!listener) {
       [self reportListening:NO peer:NO message:@"Could not create the TCP host listener."];
