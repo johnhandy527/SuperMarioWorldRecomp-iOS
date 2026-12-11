@@ -165,6 +165,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     find_library(SMW_AVFAUDIO AVFAudio REQUIRED)
     find_library(SMW_GAMECONTROLLER GameController REQUIRED)
     find_library(SMW_NETWORK Network REQUIRED)
+    # CGRectZero et al. live in CoreGraphics; the iOS 26.5 SDK no longer
+    # pulls it in transitively through UIKit for this target.
+    find_library(SMW_COREGRAPHICS CoreGraphics REQUIRED)
     target_link_libraries(SMWRecompIOS PRIVATE
         ${SMW_TARGET}
         ${SMW_UIKIT}
@@ -173,7 +176,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
         ${SMW_UNIFORM_TYPE_IDENTIFIERS}
         ${SMW_AVFAUDIO}
         ${SMW_GAMECONTROLLER}
-        ${SMW_NETWORK})
+        ${SMW_NETWORK}
+        ${SMW_COREGRAPHICS})
     set_target_properties(SMWRecompIOS PROPERTIES
         MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/ios/Info.plist"
         XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "com.example.smwrecomp.ios"
