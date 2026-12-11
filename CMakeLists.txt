@@ -136,7 +136,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     snesrecomp_target_mod_catalog(${SMW_TARGET}
         "${CMAKE_CURRENT_SOURCE_DIR}/mods/preloaded")
     # The SMW iOS descriptor includes the app-owned Metal presenter header.
-    target_include_directories(${SMW_TARGET} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_include_directories(${SMW_TARGET} PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/ios/Renderer")
 
     # Build the actual UIKit application bundle in the same Xcode project as
     # the native game archive. The desktop executable path below is unchanged.
@@ -145,10 +146,14 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
         ios/App/main.m
         ios/App/SMWAppDelegate.m
         ios/App/SMWGameViewController.m
+        ios/Networking/SMWDirectIPClient.m
+        ios/Networking/SMWDirectIPHost.m
         ios/Renderer/SMWMetalRenderer.m)
     target_include_directories(SMWRecompIOS PRIVATE
-        "${CMAKE_CURRENT_SOURCE_DIR}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/ios"
+        "${CMAKE_CURRENT_SOURCE_DIR}/ios/Renderer"
         "${CMAKE_CURRENT_SOURCE_DIR}/src"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/ios"
         "${SNESRECOMP_ROOT}/runner/src"
         "${SNESRECOMP_ROOT}/runner/src/ios")
     target_compile_options(SMWRecompIOS PRIVATE
@@ -159,6 +164,10 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     find_library(SMW_UNIFORM_TYPE_IDENTIFIERS UniformTypeIdentifiers REQUIRED)
     find_library(SMW_AVFAUDIO AVFAudio REQUIRED)
     find_library(SMW_GAMECONTROLLER GameController REQUIRED)
+    find_library(SMW_NETWORK Network REQUIRED)
+    # CGRectZero et al. live in CoreGraphics; the iOS 26.5 SDK no longer
+    # pulls it in transitively through UIKit for this target.
+    find_library(SMW_COREGRAPHICS CoreGraphics REQUIRED)
     target_link_libraries(SMWRecompIOS PRIVATE
         ${SMW_TARGET}
         ${SMW_UIKIT}
@@ -166,20 +175,36 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
         ${SMW_QUARTZCORE}
         ${SMW_UNIFORM_TYPE_IDENTIFIERS}
         ${SMW_AVFAUDIO}
-        ${SMW_GAMECONTROLLER})
+        ${SMW_GAMECONTROLLER}
+        ${SMW_NETWORK}
+        ${SMW_COREGRAPHICS})
     set_target_properties(SMWRecompIOS PROPERTIES
         MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/ios/Info.plist"
         XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "com.example.smwrecomp.ios"
         XCODE_ATTRIBUTE_PRODUCT_NAME "Super Mario World Recomp"
         XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2"
         XCODE_ATTRIBUTE_SUPPORTS_MACCATALYST "NO"
-        XCODE_ATTRIBUTE_IPHONEOS_DEPLOYMENT_TARGET "14.0"
+        # Xcode 27 dropped iOS < 15.0 deployment targets (supported range
+        # 15.0-27.1.x); 15.0 is the minimum that builds on both toolchains.
+        XCODE_ATTRIBUTE_IPHONEOS_DEPLOYMENT_TARGET "15.0"
         XCODE_ATTRIBUTE_GENERATE_INFOPLIST_FILE "NO")
 else()
     # Preserve the established desktop executable, SDL host, launcher,
     # content staging, and build-identity behavior without modification.
+    set(SMW_DESKTOP_TITLE_SOURCES ${SMW_TITLE_SOURCES})
+    if(SNESRECOMP_SETUP_HOST)
+        # No ROM-derived funcs.h/variables.h are available in CI setup-host
+        # builds. Keep the real desktop entry/host and shared engine, but use
+        # explicit title stubs instead of compiling guest-dependent units.
+        list(REMOVE_ITEM SMW_DESKTOP_TITLE_SOURCES
+            src/smw_00.c src/smw_rtl.c
+            src/mods/falcon/smw_falcon_combat_apply.c
+            src/mods/falcon/smw_falcon_presentation_runtime.c
+            src/mods/smw_falcon_plugin.c)
+        list(APPEND SMW_DESKTOP_TITLE_SOURCES src/smw_setup_host_stubs.c)
+    endif()
     snesrecomp_add_game(${SMW_TARGET} TIER2 METADATA "${SMW_METADATA}"
-        SOURCES ${SMW_TITLE_SOURCES} ${SMW_OVERRIDE_SOURCES}
+        SOURCES ${SMW_DESKTOP_TITLE_SOURCES} ${SMW_OVERRIDE_SOURCES}
         DEFINITIONS ${SMW_DEFINITIONS}
         IDENTITY_SOURCES src/main.c src/smw_replay.c)
 endif()

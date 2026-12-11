@@ -18,4 +18,8 @@
   (void)application;
   [[NSNotificationCenter defaultCenter] postNotificationName:@"SMWHostWillResume" object:nil];
 }
+- (void)applicationWillTerminate:(UIApplication *)application {
+  (void)application;
+  [[NSNotificationCenter defaultCenter] postNotificationName:@"SMWHostWillTerminate" object:nil];
+}
 @end

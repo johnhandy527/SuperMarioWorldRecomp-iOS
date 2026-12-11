@@ -127,12 +127,26 @@ static void SmwOnStateLoaded(uint32 version) {
   s_smw_foreign_chunk_loaded = 0;
 }
 
+static bool s_smw_frame_admitted;
+
 static bool SmwFrameBegin(uint32_t *inputs) {
-  if(!SnesReplaySessionBegin(inputs)) return false;
-  if(SmwCoopHostFrame(*inputs)) return true;
+  s_smw_frame_admitted = false;
+  if (!SnesReplaySessionBegin(inputs)) return false;
+  if (SmwCoopHostFrame(*inputs)) {
+    s_smw_frame_admitted = true;
+    return true;
+  }
   /* A held frame is still a recorder observation, as in the original host. */
   SnesReplaySessionEnd();
   return false;
+}
+
+bool SmwRunHostFrame(uint32_t inputs) {
+  s_smw_frame_admitted = false;
+  /* RtlRunFrame returns false on normal completion as well as rejection.
+   * The title's frame_begin hook is the authoritative admission result. */
+  (void)RtlRunFrame(inputs);
+  return s_smw_frame_admitted;
 }
 const RtlGameInfo kSmwGameInfo = {
   .frame_begin = SmwFrameBegin,

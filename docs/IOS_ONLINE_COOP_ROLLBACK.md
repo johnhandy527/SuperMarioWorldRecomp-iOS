@@ -1,7 +1,9 @@
 # iPadOS online co-op and rollback integration
 
-Status: **integration plan / scaffold**. This document does not claim that an
-iOS host, iOS project, or device build exists yet.
+Status: **implementation in progress; device validation outstanding**. The
+native iOS app and direct-IP TCP/UDP adapter now exist in the game repository.
+This plan remains the acceptance checklist; it does not claim that an Xcode
+build, two-device match, or rollback soak has passed.
 
 ## Repository findings
 
@@ -155,7 +157,9 @@ TestFlight or App Store distribution.
 
 ## Acceptance boundary
 
-This scaffold is documentation and signing configuration only. It is not an
-iOS application target, does not add an IPA, and does not claim online play or
-rollback has been tested. The next source-code milestone is the iOS host target
-and a rollback snapshot round-trip test for the existing native co-op sidecar.
+The native iOS app target and direct-IP networking adapter are now present.
+The source calls the framework's existing LAN UDP session and rollback facade;
+this is not yet a verified online session. Required remaining gates include an
+Xcode/iOS SDK build, physical two-iPad connection, real input exchange under
+delay/loss, matching state digests after rollback, and a documented device
+trace. The archive workflow's unsigned IPA is not installable as-is.

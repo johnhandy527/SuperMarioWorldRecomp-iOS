@@ -4,19 +4,32 @@
 #import <GameController/GameController.h>
 #import <QuartzCore/CAMetalLayer.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
-#import "ios/ios_host.h"
-#import "src/ios/smw_ios_game.h"
-#import "ios/Renderer/SMWMetalRenderer.h"
+#import "ios_host.h"
+#import "Networking/SMWDirectIPClient.h"
+#import "Networking/SMWDirectIPHost.h"
+#import "smw_ios_game.h"
+#import "SMWMetalRenderer.h"
+#include "smw_ios_input.h"
 #include "common_rtl.h"
+#include "mods/coop/coop_runtime.h"
+#include "mods/coop/coop_storage.h"
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
+#include <errno.h>
 
 @interface SMWGameViewController () <UIDocumentPickerDelegate>
 @property(nonatomic, strong) CAMetalLayer *metalLayer;
 @property(nonatomic, strong) CADisplayLink *displayLink;
 @property(nonatomic, strong) UILabel *statusLabel;
 @property(nonatomic, strong) UIButton *openRomButton;
+@property(nonatomic, strong) UITextField *hostAddressField;
+@property(nonatomic, strong) UITextField *hostPortField;
+@property(nonatomic, strong) UIButton *joinGameButton;
+@property(nonatomic, strong) SMWDirectIPClient *directIPClient;
+@property(nonatomic, strong) SMWDirectIPHost *directIPHost;
+@property(nonatomic, strong) UIButton *hostGameButton;
 @property(nonatomic, strong) AVAudioEngine *audioEngine;
 @property(nonatomic, strong) AVAudioSourceNode *audioSource;
 @property(nonatomic, strong) NSMutableArray<UIButton *> *touchButtons;
@@ -28,6 +41,16 @@
 @property(nonatomic) uint8_t *romBytes;
 @property(nonatomic) BOOL hostStarted;
 @property(nonatomic) BOOL bootAttempted;
+@property(nonatomic) BOOL audioInterrupted;
+@property(nonatomic) BOOL saveFlushFailed;
+@property(nonatomic) UIBackgroundTaskIdentifier saveBackgroundTask;
+@property(nonatomic) NSInteger directIPRole; /* 0 none, 1 host, 2 guest */
+@property(nonatomic) BOOL directIPNetplayStarted;
+@property(nonatomic) BOOL directIPNetplayReadyReported;
+@property(nonatomic) CFTimeInterval nextDirectIPRetryTime;
+@property(nonatomic, copy) NSString *directIPPeerAddress;
+- (void)tryStartDirectIPNetplay;
+- (void)stopDirectIPNetplayWithMessage:(NSString *)message;
 @end
 
 static int16_t g_smwAudioScratch[8192 * 2];
@@ -89,6 +112,11 @@ static int16_t g_smwAudioScratch[8192 * 2];
         if (isSilence) *isSilence = NO;
         return noErr;
       }];
+  if (!self.audioSource) {
+    self.audioEngine = nil;
+    [session setActive:NO error:nil];
+    return NO;
+  }
   [self.audioEngine attachNode:self.audioSource];
   [self.audioEngine connect:self.audioSource to:self.audioEngine.mainMixerNode format:format];
   if (![self.audioEngine startAndReturnError:&error]) {
@@ -140,7 +168,7 @@ static int16_t g_smwAudioScratch[8192 * 2];
   [self.view.layer addSublayer:self.metalLayer];
   smw_ios_metal_renderer_set_layer((__bridge void *)self.metalLayer);
 
-  self.statusLabel = [[UILabel alloc] initWithFrame:CGRectZero];
+  self.statusLabel = [[UILabel alloc] initWithFrame:CGRectMake(0, 0, 0, 0)];
   self.statusLabel.text = @"Select your legally obtained Super Mario World ROM";
   self.statusLabel.textColor = UIColor.whiteColor;
   self.statusLabel.textAlignment = NSTextAlignmentCenter;
@@ -154,6 +182,88 @@ static int16_t g_smwAudioScratch[8192 * 2];
   self.openRomButton.translatesAutoresizingMaskIntoConstraints = NO;
   [self.openRomButton addTarget:self action:@selector(chooseROM) forControlEvents:UIControlEventTouchUpInside];
   [self.view addSubview:self.openRomButton];
+
+  self.hostAddressField = [[UITextField alloc] initWithFrame:CGRectZero];
+  self.hostAddressField.text = @"192.168.1.100";
+  self.hostAddressField.placeholder = @"Host IP address";
+  self.hostAddressField.borderStyle = UITextBorderStyleRoundedRect;
+  self.hostAddressField.backgroundColor = UIColor.whiteColor;
+  self.hostAddressField.textColor = UIColor.blackColor;
+  self.hostAddressField.autocorrectionType = UITextAutocorrectionTypeNo;
+  self.hostAddressField.autocapitalizationType = UITextAutocapitalizationTypeNone;
+  self.hostAddressField.keyboardType = UIKeyboardTypeURL;
+  self.hostAddressField.translatesAutoresizingMaskIntoConstraints = NO;
+  [self.view addSubview:self.hostAddressField];
+
+  self.hostPortField = [[UITextField alloc] initWithFrame:CGRectZero];
+  self.hostPortField.text = @"24872";
+  self.hostPortField.placeholder = @"Port";
+  self.hostPortField.borderStyle = UITextBorderStyleRoundedRect;
+  self.hostPortField.backgroundColor = UIColor.whiteColor;
+  self.hostPortField.textColor = UIColor.blackColor;
+  self.hostPortField.keyboardType = UIKeyboardTypeNumberPad;
+  self.hostPortField.translatesAutoresizingMaskIntoConstraints = NO;
+  [self.view addSubview:self.hostPortField];
+
+  self.joinGameButton = [UIButton buttonWithType:UIButtonTypeSystem];
+  [self.joinGameButton setTitle:@"Join Game" forState:UIControlStateNormal];
+  self.joinGameButton.titleLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];
+  self.joinGameButton.translatesAutoresizingMaskIntoConstraints = NO;
+  [self.joinGameButton addTarget:self action:@selector(joinDirectIP) forControlEvents:UIControlEventTouchUpInside];
+  [self.view addSubview:self.joinGameButton];
+
+  self.hostGameButton = [UIButton buttonWithType:UIButtonTypeSystem];
+  [self.hostGameButton setTitle:@"Host Game" forState:UIControlStateNormal];
+  self.hostGameButton.titleLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];
+  self.hostGameButton.translatesAutoresizingMaskIntoConstraints = NO;
+  [self.hostGameButton addTarget:self action:@selector(toggleDirectIPHost) forControlEvents:UIControlEventTouchUpInside];
+  [self.view addSubview:self.hostGameButton];
+
+  __weak SMWGameViewController *weakSelf = self;
+  self.directIPClient = [SMWDirectIPClient new];
+  self.directIPHost = [SMWDirectIPHost new];
+  self.directIPHost.statusHandler = ^(BOOL listening, BOOL peerConnected, NSString *message) {
+    SMWGameViewController *strongSelf = weakSelf;
+    if (!strongSelf) return;
+    strongSelf.statusLabel.text = message;
+    strongSelf.statusLabel.hidden = NO;
+    [strongSelf.hostGameButton setTitle:(listening ? @"Stop Hosting" : @"Host Game") forState:UIControlStateNormal];
+    if (peerConnected) {
+      strongSelf.directIPRole = 1;
+      strongSelf.directIPPeerAddress = nil;
+      [strongSelf.joinGameButton setEnabled:NO];
+      [strongSelf tryStartDirectIPNetplay];
+    } else {
+      [strongSelf.joinGameButton setEnabled:YES];
+      if (strongSelf.directIPRole == 1) {
+        if (strongSelf.directIPNetplayStarted)
+          [strongSelf stopDirectIPNetplayWithMessage:@"The host peer disconnected; the game returned to offline mode."];
+        else {
+          strongSelf.directIPRole = 0;
+          strongSelf.directIPPeerAddress = nil;
+        }
+      }
+    }
+  };
+  self.directIPClient.statusHandler = ^(BOOL connected, NSString *message) {
+    SMWGameViewController *strongSelf = weakSelf;
+    if (!strongSelf) return;
+    strongSelf.statusLabel.text = message;
+    strongSelf.statusLabel.hidden = NO;
+    [strongSelf.joinGameButton setTitle:(connected ? @"Disconnect" : @"Join Game") forState:UIControlStateNormal];
+    if (connected) {
+      strongSelf.directIPRole = 2;
+      strongSelf.directIPPeerAddress = [strongSelf.hostAddressField.text copy];
+      [strongSelf tryStartDirectIPNetplay];
+    } else if (strongSelf.directIPRole == 2) {
+      if (strongSelf.directIPNetplayStarted)
+        [strongSelf stopDirectIPNetplayWithMessage:@"The TCP host connection closed; the game returned to offline mode."];
+      else {
+        strongSelf.directIPRole = 0;
+        strongSelf.directIPPeerAddress = nil;
+      }
+    }
+  };
 
   NSArray<NSString *> *labels = @[@"B", @"Y", @"Select", @"Start",
       @"↑", @"↓", @"←", @"→", @"A", @"X", @"L", @"R"];
@@ -176,6 +286,8 @@ static int16_t g_smwAudioScratch[8192 * 2];
     [control addTarget:self action:@selector(touchControlUp:)
        forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside |
                         UIControlEventTouchCancel | UIControlEventTouchDragExit];
+    [control addTarget:self action:@selector(touchControlDown:)
+       forControlEvents:UIControlEventTouchDragEnter];
     [self.view addSubview:control];
     [self.touchButtons addObject:control];
   }
@@ -197,7 +309,20 @@ static int16_t g_smwAudioScratch[8192 * 2];
     [self.statusLabel.leadingAnchor constraintGreaterThanOrEqualToAnchor:self.view.leadingAnchor constant:20],
     [self.statusLabel.trailingAnchor constraintLessThanOrEqualToAnchor:self.view.trailingAnchor constant:-20],
     [self.openRomButton.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
-    [self.openRomButton.topAnchor constraintEqualToAnchor:self.statusLabel.bottomAnchor constant:18]
+    [self.hostAddressField.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+    [self.hostAddressField.topAnchor constraintEqualToAnchor:self.statusLabel.bottomAnchor constant:12],
+    [self.hostAddressField.widthAnchor constraintEqualToConstant:260],
+    [self.hostAddressField.heightAnchor constraintEqualToConstant:38],
+    [self.hostPortField.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+    [self.hostPortField.topAnchor constraintEqualToAnchor:self.hostAddressField.bottomAnchor constant:8],
+    [self.hostPortField.widthAnchor constraintEqualToConstant:260],
+    [self.hostPortField.heightAnchor constraintEqualToConstant:38],
+    [self.joinGameButton.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor constant:-70],
+    [self.joinGameButton.topAnchor constraintEqualToAnchor:self.hostPortField.bottomAnchor constant:8],
+    [self.hostGameButton.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor constant:70],
+    [self.hostGameButton.centerYAnchor constraintEqualToAnchor:self.joinGameButton.centerYAnchor],
+    [self.openRomButton.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+    [self.openRomButton.topAnchor constraintEqualToAnchor:self.joinGameButton.bottomAnchor constant:12]
   ]];
 
   [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(controllerDidConnect:)
@@ -207,10 +332,16 @@ static int16_t g_smwAudioScratch[8192 * 2];
   for (GCController *controller in GCController.controllers)
     [self attachController:controller];
 
+  [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(audioSessionInterrupted:)
+      name:AVAudioSessionInterruptionNotification object:AVAudioSession.sharedInstance];
+  [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(audioRouteChanged:)
+      name:AVAudioSessionRouteChangeNotification object:AVAudioSession.sharedInstance];
   [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(hostDidSuspend)
       name:@"SMWHostDidSuspend" object:nil];
   [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(hostWillResume)
       name:@"SMWHostWillResume" object:nil];
+  [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(hostWillTerminate)
+      name:@"SMWHostWillTerminate" object:nil];
 }
 
 - (void)viewDidLayoutSubviews {
@@ -276,16 +407,23 @@ static int16_t g_smwAudioScratch[8192 * 2];
     if (gamepad.buttonY.isPressed) mask |= 1u << 1;
     if (gamepad.buttonOptions.isPressed) mask |= 1u << 2;
     if (gamepad.buttonMenu.isPressed) mask |= 1u << 3;
-    if (gamepad.dpad.up.isPressed) mask |= 1u << 4;
-    if (gamepad.dpad.down.isPressed) mask |= 1u << 5;
-    if (gamepad.dpad.left.isPressed) mask |= 1u << 6;
-    if (gamepad.dpad.right.isPressed) mask |= 1u << 7;
+    /* D-pad and left stick feed the same four SNES direction bits. */
+    if (gamepad.dpad.up.isPressed) mask |= SMW_IOS_INPUT_UP;
+    if (gamepad.dpad.down.isPressed) mask |= SMW_IOS_INPUT_DOWN;
+    if (gamepad.dpad.left.isPressed) mask |= SMW_IOS_INPUT_LEFT;
+    if (gamepad.dpad.right.isPressed) mask |= SMW_IOS_INPUT_RIGHT;
+    mask = SmwIOSMergeStickDirections(mask,
+        gamepad.leftThumbstick.xAxis.value,
+        gamepad.leftThumbstick.yAxis.value);
     if (gamepad.buttonA.isPressed) mask |= 1u << 8;
     if (gamepad.buttonX.isPressed) mask |= 1u << 9;
     if (gamepad.leftShoulder.isPressed) mask |= 1u << 10;
     if (gamepad.rightShoulder.isPressed) mask |= 1u << 11;
+    GCController *sourceController = controller;
     dispatch_async(dispatch_get_main_queue(), ^{
-      [weakSelf updateControllerMask:mask player:(unsigned)player];
+      SMWGameViewController *strongSelf = weakSelf;
+      if (strongSelf.gameControllers[@(player)] == sourceController)
+        [strongSelf updateControllerMask:mask player:(unsigned)player];
     });
   };
 }
@@ -312,6 +450,105 @@ static int16_t g_smwAudioScratch[8192 * 2];
   self.touchPlayer = (unsigned)selector.selectedSegmentIndex;
 }
 
+- (BOOL)prepareSaveDirectory {
+  NSFileManager *fileManager = NSFileManager.defaultManager;
+  NSError *error = nil;
+  NSURL *applicationSupport = [fileManager URLForDirectory:NSApplicationSupportDirectory
+      inDomain:NSUserDomainMask appropriateForURL:nil create:YES error:&error];
+  if (!applicationSupport) {
+    NSLog(@"[SMW iOS] Application Support lookup failed: %@", error);
+    [self setStatus:@"Could not locate the app's save folder."];
+    return NO;
+  }
+
+  NSURL *saveRoot = [applicationSupport URLByAppendingPathComponent:@"SuperMarioWorldRecomp"
+                                                        isDirectory:YES];
+  NSDictionary *attributes = @{
+    NSFileProtectionKey: NSFileProtectionCompleteUntilFirstUserAuthentication
+  };
+  if (![fileManager createDirectoryAtURL:saveRoot
+             withIntermediateDirectories:YES attributes:attributes error:&error]) {
+    NSLog(@"[SMW iOS] Save folder creation failed: %@", error);
+    [self setStatus:@"Could not create the app's save folder."];
+    return NO;
+  }
+
+  /* The shared SRAM and co-op storage APIs use relative "saves/..." paths.
+   * Anchor them inside this app's writable, backed-up Application Support
+   * directory before the engine initializes or attempts its first SRAM read. */
+  if (chdir(saveRoot.fileSystemRepresentation) != 0) {
+    NSLog(@"[SMW iOS] Could not enter save folder: %s", strerror(errno));
+    [self setStatus:@"The app's save folder is not writable."];
+    return NO;
+  }
+  return YES;
+}
+
+- (BOOL)flushBatterySave {
+  if (!self.hostStarted || !SmwCoopStorageSelected()) return YES;
+  /* Called only after the host has stopped admitting simulation frames.
+   * QueueStorage copies live SRAM on this thread; FinishStorage waits for the
+   * iOS writer and retains failed images so a later retry cannot lose progress. */
+  if (!SmwCoopQueueStorage() || !SmwCoopFinishStorage()) {
+    self.saveFlushFailed = YES;
+    NSLog(@"[SMW iOS] SRAM flush failed; pending save image retained for retry.");
+    return NO;
+  }
+  self.saveFlushFailed = NO;
+  return YES;
+}
+
+- (void)showSaveFailure {
+  if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive ||
+      !self.view.window || self.presentedViewController) return;
+  UIAlertController *alert = [UIAlertController
+      alertControllerWithTitle:@"Save could not be written"
+                       message:@"Your latest game progress is still pending. Keep the app open and retry the save."
+                preferredStyle:UIAlertControllerStyleAlert];
+  [alert addAction:[UIAlertAction actionWithTitle:@"Retry"
+      style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+        if (![self flushBatterySave]) [self showSaveFailure];
+      }]];
+  [alert addAction:[UIAlertAction actionWithTitle:@"Continue Playing"
+      style:UIAlertActionStyleCancel handler:nil]];
+  [self presentViewController:alert animated:YES completion:nil];
+}
+
+- (void)toggleDirectIPHost {
+  [self.hostAddressField resignFirstResponder];
+  [self.hostPortField resignFirstResponder];
+  if (self.directIPHost.isListening) {
+    [self.directIPHost stop];
+    return;
+  }
+  NSString *port = self.hostPortField.text ?: @"";
+  [self.directIPHost startOnPort:port];
+}
+
+- (void)joinDirectIP {
+  [self.hostAddressField resignFirstResponder];
+  [self.hostPortField resignFirstResponder];
+  if (self.directIPClient.isConnected) {
+    [self.directIPClient disconnect];
+    [self.joinGameButton setTitle:@"Join Game" forState:UIControlStateNormal];
+    [self stopDirectIPNetplayWithMessage:@"Disconnected from the direct-IP host."];
+    return;
+  }
+  NSString *host = self.hostAddressField.text ?: @"";
+  NSString *port = self.hostPortField.text ?: @"";
+  NSCharacterSet *nonDigits = [[NSCharacterSet decimalDigitCharacterSet] invertedSet];
+  if (host.length == 0 || port.length == 0 || [port rangeOfCharacterFromSet:nonDigits].location != NSNotFound) {
+    [self setStatus:@"Enter a host IP address and numeric port."];
+    return;
+  }
+  unsigned long portNumber = port.longLongValue;
+  if (portNumber == 0 || portNumber > 65535) {
+    [self setStatus:@"Port must be between 1 and 65535."];
+    return;
+  }
+  [self.directIPClient connectToHost:host port:port];
+}
+
 - (void)chooseROM {
   UIDocumentPickerViewController *picker =
       [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeData]
@@ -326,6 +563,7 @@ static int16_t g_smwAudioScratch[8192 * 2];
   (void)controller;
   NSURL *url = urls.firstObject;
   if (!url || self.bootAttempted) return;
+  if (![self prepareSaveDirectory]) return;
   NSData *data = [NSData dataWithContentsOfURL:url options:NSDataReadingMappedIfSafe error:nil];
   if (!data.length) { [self setStatus:@"Could not read the selected file."]; return; }
 
@@ -366,6 +604,7 @@ static int16_t g_smwAudioScratch[8192 * 2];
   if (@available(iOS 15.0, *)) self.displayLink.preferredFrameRateRange = CAFrameRateRangeMake(60, 60, 60);
   else self.displayLink.preferredFramesPerSecond = 60;
   [self.displayLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+  [self tryStartDirectIPNetplay];
 }
 
 - (void)displayFrame:(CADisplayLink *)link {
@@ -376,21 +615,151 @@ static int16_t g_smwAudioScratch[8192 * 2];
     [self stopAudio];
     smw_ios_game_set_touch_input(0, 0);
     smw_ios_game_set_touch_input(1, 0);
+    snesrecomp_ios_host_set_active(&_host, 0);
+    (void)[self flushBatterySave];
     snesrecomp_ios_host_stop(&_host);
     self.hostStarted = NO;
     self.statusLabel.text = @"The game host stopped after a frame error. Please restart the app.";
     self.statusLabel.hidden = NO;
     self.openRomButton.hidden = YES;
   }
+  if (self.hostStarted && self.directIPRole != 0 && !self.directIPNetplayStarted &&
+      CACurrentMediaTime() >= self.nextDirectIPRetryTime && smw_ios_game_netplay_ready()) {
+    [self tryStartDirectIPNetplay];
+  }
+  if (self.directIPNetplayStarted && !self.directIPNetplayReadyReported &&
+      smw_ios_game_netplay_connected()) {
+    self.directIPNetplayReadyReported = YES;
+    self.statusLabel.text = smw_ios_game_netplay_rollback_active()
+        ? @"UDP peer connected. The framework rollback session is active."
+        : @"UDP peer connected, but rollback did not activate; the framework is using its delay-sync fallback.";
+    self.statusLabel.hidden = NO;
+  }
+}
+
+- (void)tryStartDirectIPNetplay {
+  if (!self.hostStarted || self.directIPRole == 0 || self.directIPNetplayStarted)
+    return;
+  if (!smw_ios_game_netplay_ready()) {
+    self.statusLabel.text = @"Game startup has not finished its co-op and rollback setup yet.";
+    self.statusLabel.hidden = NO;
+    return;
+  }
+  unsigned long tcpPort = self.hostPortField.text.longLongValue;
+  if (tcpPort == 0 || tcpPort >= 65535) {
+    self.statusLabel.text = @"The TCP port must be between 1 and 65534 so its paired UDP port is available.";
+    self.statusLabel.hidden = NO;
+    return;
+  }
+  const char *peer = self.directIPRole == 2 ? self.directIPPeerAddress.UTF8String : NULL;
+  int result = smw_ios_game_start_direct_ip_netplay(
+      self.directIPRole == 1, peer, (uint16_t)tcpPort);
+  if (result != 0) {
+    self.nextDirectIPRetryTime = CACurrentMediaTime() + 1.0;
+    self.statusLabel.text = [NSString stringWithFormat:@"Could not start the framework UDP netplay session (error %d). Retrying…", result];
+    self.statusLabel.hidden = NO;
+    return;
+  }
+  self.directIPNetplayStarted = YES;
+  self.directIPNetplayReadyReported = NO;
+  self.nextDirectIPRetryTime = 0;
+  self.touchPlayer = 0;
+  self.touchInput = 0;
+  smw_ios_game_set_touch_input(0, 0);
+  smw_ios_game_set_touch_input(1, 0);
+  [self.playerSelector setTitle:(self.directIPRole == 1 ? @"P1" : @"P2") forSegmentAtIndex:0];
+  [self.playerSelector setTitle:@"Remote" forSegmentAtIndex:1];
+  self.playerSelector.selectedSegmentIndex = 0;
+  self.playerSelector.enabled = NO;
+  self.statusLabel.text = @"TCP control accepted. Starting the framework UDP session and waiting for the peer…";
+  self.statusLabel.hidden = NO;
+}
+
+- (void)stopDirectIPNetplayWithMessage:(NSString *)message {
+  smw_ios_game_stop_direct_ip_netplay();
+  self.directIPNetplayStarted = NO;
+  self.directIPNetplayReadyReported = NO;
+  self.directIPRole = 0;
+  self.directIPPeerAddress = nil;
+  self.playerSelector.enabled = YES;
+  [self.playerSelector setTitle:@"P1" forSegmentAtIndex:0];
+  [self.playerSelector setTitle:@"P2" forSegmentAtIndex:1];
+  self.statusLabel.text = message;
+  self.statusLabel.hidden = NO;
+}
+
+- (void)restartAudioForCurrentRoute {
+  if (!self.hostStarted) return;
+  [self stopAudio];
+  if (![self startAudio])
+    NSLog(@"[SMW iOS] Audio could not restart after an audio-route change.");
+}
+
+- (void)audioSessionInterrupted:(NSNotification *)notification {
+  NSNumber *typeValue = notification.userInfo[AVAudioSessionInterruptionTypeKey];
+  if (!typeValue) return;
+  AVAudioSessionInterruptionType type = (AVAudioSessionInterruptionType)typeValue.unsignedIntegerValue;
+  dispatch_async(dispatch_get_main_queue(), ^{
+    if (type == AVAudioSessionInterruptionTypeBegan) {
+      self.audioInterrupted = YES;
+      [self pauseAudio];
+    } else {
+      self.audioInterrupted = NO;
+      NSNumber *optionsValue = notification.userInfo[AVAudioSessionInterruptionOptionKey];
+      AVAudioSessionInterruptionOptions options =
+          (AVAudioSessionInterruptionOptions)optionsValue.unsignedIntegerValue;
+      if ((options & AVAudioSessionInterruptionOptionShouldResume) && self.hostStarted)
+        [self restartAudioForCurrentRoute];
+    }
+  });
+}
+
+- (void)audioRouteChanged:(NSNotification *)notification {
+  (void)notification;
+  dispatch_async(dispatch_get_main_queue(), ^{
+    if (self.hostStarted && !self.audioInterrupted)
+      [self restartAudioForCurrentRoute];
+  });
 }
 
 - (void)hostDidSuspend {
+  /* Suspension is not a gameplay tick. Stop admitting frames and discard
+   * held inputs so a touch/controller state cannot stick across backgrounding. */
   if (self.hostStarted) snesrecomp_ios_host_set_active(&_host, 0);
+  self.touchInput = 0;
+  smw_ios_game_set_touch_input(0, 0);
+  smw_ios_game_set_touch_input(1, 0);
+  for (NSNumber *player in self.gameControllers)
+    smw_ios_game_set_controller_input(player.unsignedIntValue, 0);
+  for (UIButton *control in self.touchButtons)
+    control.backgroundColor = [UIColor colorWithWhite:0.18 alpha:0.72];
   [self pauseAudio];
+  self.saveBackgroundTask = [UIApplication.sharedApplication
+      beginBackgroundTaskWithName:@"SMW SRAM persistence"
+      expirationHandler:^{
+        UIBackgroundTaskIdentifier task = self.saveBackgroundTask;
+        self.saveBackgroundTask = UIBackgroundTaskInvalid;
+        if (task != UIBackgroundTaskInvalid)
+          [UIApplication.sharedApplication endBackgroundTask:task];
+      }];
+  if (![self flushBatterySave])
+    NSLog(@"[SMW iOS] Background save flush needs retry on resume.");
+  if (self.saveBackgroundTask != UIBackgroundTaskInvalid) {
+    [UIApplication.sharedApplication endBackgroundTask:self.saveBackgroundTask];
+    self.saveBackgroundTask = UIBackgroundTaskInvalid;
+  }
 }
 - (void)hostWillResume {
+  if (self.saveFlushFailed) {
+    (void)[self flushBatterySave];
+    if (self.saveFlushFailed) [self showSaveFailure];
+  }
   if (self.hostStarted) snesrecomp_ios_host_set_active(&_host, 1);
   [self resumeAudio];
+}
+- (void)hostWillTerminate {
+  if (self.hostStarted) snesrecomp_ios_host_set_active(&_host, 0);
+  (void)[self flushBatterySave];
 }
 
 - (void)setStatus:(NSString *)text {
@@ -400,11 +769,18 @@ static int16_t g_smwAudioScratch[8192 * 2];
 }
 
 - (void)dealloc {
+  smw_ios_game_stop_direct_ip_netplay();
+  [self.directIPClient disconnect];
+  [self.directIPHost stop];
   [self.displayLink invalidate];
   [self stopAudio];
   smw_ios_game_set_touch_input(0, 0);
   smw_ios_game_set_touch_input(1, 0);
-  if (self.hostStarted) snesrecomp_ios_host_stop(&_host);
+  if (self.hostStarted) {
+    snesrecomp_ios_host_set_active(&_host, 0);
+    (void)[self flushBatterySave];
+    snesrecomp_ios_host_stop(&_host);
+  }
   smw_ios_metal_renderer_shutdown();
   if (self.romBytes) free(self.romBytes);
   [[NSNotificationCenter defaultCenter] removeObserver:self];
