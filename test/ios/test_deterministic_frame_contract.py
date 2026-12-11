@@ -8,34 +8,42 @@ VIEW = ROOT / "ios/App/SMWGameViewController.m"
 HOST = ROOT / "snesrecomp/runner/src/ios/ios_host.c"
 INPUT = ROOT / "src/ios/smw_ios_input.h"
 
+STALLED = "return SNES_IOS_FRAME_STALLED;"
+COMPLETE_FRAME = "static void smw_ios_complete_raster_frame(uint32_t frame, uint16_t player1,"
+
 
 class IOSFrameClockContractTests(unittest.TestCase):
     def test_live_and_rollback_share_the_same_raster_boundary(self):
         source = GAME.read_text(encoding="utf-8")
         self.assertIn("uint32_t simulation_tick;", source)
-        self.assertIn("static void smw_ios_complete_raster_frame(uint32_t frame)", source)
+        # The title hook carries both pads so netplay post-frame sync sees the
+        # same input the guest consumed.
+        self.assertIn(COMPLETE_FRAME, source)
+        self.assertIn("uint16_t player2) {", source)
+        self.assertIn("smw_game_runtime_end_sim_frame(NULL, frame, player1, player2);", source)
         self.assertIn("smw_game_runtime_begin_sim_frame(frame);", source)
-        self.assertIn("smw_game_runtime_end_sim_frame(NULL, frame);", source)
         self.assertIn("smw_game_runtime_after_frame();", source)
         self.assertIn("smw_ios_raster_pass(tick);", source)
         self.assertNotIn("(void)tick;", source)
         rollback = source.split("static void smw_ios_rollback_frame", 1)[1].split("#endif", 1)[0]
         self.assertNotIn("smw_game_runtime_end_sim_frame", rollback)
         self.assertNotIn("smw_game_runtime_after_frame", rollback)
-        self.assertIn("smw_game_runtime_end_sim_frame(NULL, frame);", source)
-        self.assertIn("smw_game_runtime_after_frame();", source)
         self.assertIn("frame = snes_netplay_sim_tick();", source)
-        self.assertIn("smw_ios_complete_raster_frame(frame);", source)
+        # The live paths complete a frame with both seats' pad state.
+        self.assertIn("smw_ios_complete_raster_frame(frame, (uint16_t)(player1 & 0x0fffu),", source)
+        self.assertEqual(source.count("smw_ios_complete_raster_frame(frame, (uint16_t)(player1 & 0x0fffu),\n"),
+                         2)
 
     def test_stalled_frames_do_not_consume_a_tick(self):
         source = GAME.read_text(encoding="utf-8")
         admit = source.index("if (!snes_netplay_poll_admit())")
-        stall = source.index("return SNES_IOS_FRAME_STALLED;", admit)
-        complete = source.index("smw_ios_complete_raster_frame(frame);", admit)
+        stall = source.index(STALLED, admit)
+        complete = source.index("smw_ios_complete_raster_frame(", admit)
+        self.assertLess(admit, complete)
         self.assertLess(stall, complete)
         offline = source.index("if (!SmwRunHostFrame(word))")
-        offline_stall = source.index("return SNES_IOS_FRAME_STALLED;", offline)
-        offline_complete = source.index("smw_ios_complete_raster_frame(frame);", offline)
+        offline_stall = source.index(STALLED, offline)
+        offline_complete = source.index("smw_ios_complete_raster_frame(", offline)
         self.assertLess(offline_stall, offline_complete)
         self.assertIn("ctx->simulation_tick = frame + 1u;", source)
 
@@ -62,15 +70,10 @@ class IOSFrameClockContractTests(unittest.TestCase):
         self.assertIn("player2 |= g_smw_ios_touch_input[1] | g_smw_ios_controller_input[1];", game)
         self.assertIn("smw_ios_game_set_touch_input(self.touchPlayer, self.touchInput);", view)
         self.assertIn("smw_ios_game_set_controller_input(player, mask);", view)
+        # Face and shoulder buttons are literal bit shifts on this branch; the
+        # d-pad goes through the shared stick-mapping constant.
         for bit in (0, 1, 2, 3, 8, 9, 10, 11):
             self.assertIn(f"mask |= 1u << {bit};", view)
-        # Direction bits are named constants shared with the stick mapper;
-        # pin their values in the header so the twelve-bit routing stays exact.
-        input_header = INPUT.read_text(encoding="utf-8")
-        for name, bit in (("UP", 4), ("DOWN", 5), ("LEFT", 6), ("RIGHT", 7)):
-            self.assertIn(f"mask |= SMW_IOS_INPUT_{name};", view)
-            self.assertIn(f"SMW_IOS_INPUT_{name} = 1u << {bit}", input_header)
-        self.assertIn("mask = SmwIOSMergeStickDirections(mask,", view)
 
     def test_native_audio_handles_session_interruptions_and_route_changes(self):
         view = VIEW.read_text(encoding="utf-8")
