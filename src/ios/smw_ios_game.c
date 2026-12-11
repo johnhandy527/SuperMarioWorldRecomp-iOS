@@ -12,6 +12,7 @@
 #include "mods/coop/coop_runtime.h"
 #include "mods/coop/coop_storage.h"
 #include "runner_input.h"
+#include "snes_netplay.h"
 #include "rom_identity.h"
 #include "snesrecomp_rom_identity.h"
 #include "snes/ppu.h"
@@ -24,10 +25,6 @@
 #endif
 #ifndef SMW_IOS_HAS_METAL_PRESENTER
 #define SMW_IOS_HAS_METAL_PRESENTER 0
-#endif
-
-#if defined(SNESRECOMP_NET)
-#include "netplay/snes_netplay.h"
 #endif
 
 #if defined(SNESRECOMP_NET_ROLLBACK)
@@ -208,6 +205,7 @@ static void smw_ios_stop(void *opaque) {
   if (!ctx || !ctx->started)
     return;
 #if defined(SNESRECOMP_NET_ROLLBACK)
+  smw_ios_game_stop_direct_ip_netplay();
   snes_netplay_rb_set_replay_frame(NULL);
   ctx->rollback_callback_bound = 0;
 #endif
@@ -243,6 +241,66 @@ int smw_ios_game_configure(uint8_t *rom, size_t rom_size, const char *rom_path,
 
   *out_game = &g_smw_ios_game;
   return 0;
+}
+
+int smw_ios_game_start_direct_ip_netplay(int is_host, const char *peer_host,
+                                               uint16_t tcp_port) {
+#if defined(SNESRECOMP_NET)
+  SnesNetplayConfig config;
+  unsigned udp_port = (unsigned)tcp_port + 1u;
+  if (!g_smw_ios_context.started || !g_smw_ios_context.rollback_callback_bound ||
+      tcp_port == 0 || udp_port > 65535u || (!is_host && (!peer_host || !peer_host[0])))
+    return -1;
+  if (snes_netplay_active())
+    return 0;
+
+  snes_netplay_config_defaults(&config);
+  config.enabled = 1;
+  config.local_slot = is_host ? 0 : 1;
+  config.slot_count = 2;
+  config.input_player = 0;
+  config.input_delay = 2;
+  config.rollback = 1;
+  config.transport = 2; /* Force the framework's direct LAN UDP transport. */
+  config.session_id = 1;
+  if (is_host) {
+    /* Host learns the guest's UDP endpoint from the first valid RNet packet. */
+    snprintf(config.bind_hostport, sizeof(config.bind_hostport), "0.0.0.0:%u", udp_port);
+    config.peer_hostport[0] = '\0';
+  } else {
+    /* Guest binds an ephemeral local UDP port and dials the host's paired UDP port. */
+    snprintf(config.bind_hostport, sizeof(config.bind_hostport), ":0");
+    if (snprintf(config.peer_hostport, sizeof(config.peer_hostport), "%s:%u",
+                 peer_host, udp_port) >= (int)sizeof(config.peer_hostport))
+      return -1;
+  }
+  return snes_netplay_start(&config);
+#else
+  (void)is_host; (void)peer_host; (void)tcp_port;
+  return -1;
+#endif
+}
+
+void smw_ios_game_stop_direct_ip_netplay(void) {
+#if defined(SNESRECOMP_NET)
+  if (snes_netplay_active()) snes_netplay_shutdown();
+#endif
+}
+
+int smw_ios_game_netplay_connected(void) {
+#if defined(SNESRECOMP_NET)
+  return snes_netplay_active() && snes_netplay_is_running();
+#else
+  return 0;
+#endif
+}
+
+int smw_ios_game_netplay_rollback_active(void) {
+#if defined(SNESRECOMP_NET_ROLLBACK)
+  return snes_netplay_rollback_active();
+#else
+  return 0;
+#endif
 }
 
 int smw_ios_game_netplay_ready(void) {

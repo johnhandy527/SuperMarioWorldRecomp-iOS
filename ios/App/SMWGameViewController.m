@@ -5,6 +5,8 @@
 #import <QuartzCore/CAMetalLayer.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import "ios_host.h"
+#import "Networking/SMWDirectIPClient.h"
+#import "Networking/SMWDirectIPHost.h"
 #import "smw_ios_game.h"
 #import "SMWMetalRenderer.h"
 #include "smw_ios_input.h"
@@ -22,6 +24,12 @@
 @property(nonatomic, strong) CADisplayLink *displayLink;
 @property(nonatomic, strong) UILabel *statusLabel;
 @property(nonatomic, strong) UIButton *openRomButton;
+@property(nonatomic, strong) UITextField *hostAddressField;
+@property(nonatomic, strong) UITextField *hostPortField;
+@property(nonatomic, strong) UIButton *joinGameButton;
+@property(nonatomic, strong) SMWDirectIPClient *directIPClient;
+@property(nonatomic, strong) SMWDirectIPHost *directIPHost;
+@property(nonatomic, strong) UIButton *hostGameButton;
 @property(nonatomic, strong) AVAudioEngine *audioEngine;
 @property(nonatomic, strong) AVAudioSourceNode *audioSource;
 @property(nonatomic, strong) NSMutableArray<UIButton *> *touchButtons;
@@ -36,6 +44,13 @@
 @property(nonatomic) BOOL audioInterrupted;
 @property(nonatomic) BOOL saveFlushFailed;
 @property(nonatomic) UIBackgroundTaskIdentifier saveBackgroundTask;
+@property(nonatomic) NSInteger directIPRole; /* 0 none, 1 host, 2 guest */
+@property(nonatomic) BOOL directIPNetplayStarted;
+@property(nonatomic) BOOL directIPNetplayReadyReported;
+@property(nonatomic) CFTimeInterval nextDirectIPRetryTime;
+@property(nonatomic, copy) NSString *directIPPeerAddress;
+- (void)tryStartDirectIPNetplay;
+- (void)stopDirectIPNetplayWithMessage:(NSString *)message;
 @end
 
 static int16_t g_smwAudioScratch[8192 * 2];
@@ -168,6 +183,88 @@ static int16_t g_smwAudioScratch[8192 * 2];
   [self.openRomButton addTarget:self action:@selector(chooseROM) forControlEvents:UIControlEventTouchUpInside];
   [self.view addSubview:self.openRomButton];
 
+  self.hostAddressField = [[UITextField alloc] initWithFrame:CGRectZero];
+  self.hostAddressField.text = @"192.168.1.100";
+  self.hostAddressField.placeholder = @"Host IP address";
+  self.hostAddressField.borderStyle = UITextBorderStyleRoundedRect;
+  self.hostAddressField.backgroundColor = UIColor.whiteColor;
+  self.hostAddressField.textColor = UIColor.blackColor;
+  self.hostAddressField.autocorrectionType = UITextAutocorrectionTypeNo;
+  self.hostAddressField.autocapitalizationType = UITextAutocapitalizationTypeNone;
+  self.hostAddressField.keyboardType = UIKeyboardTypeURL;
+  self.hostAddressField.translatesAutoresizingMaskIntoConstraints = NO;
+  [self.view addSubview:self.hostAddressField];
+
+  self.hostPortField = [[UITextField alloc] initWithFrame:CGRectZero];
+  self.hostPortField.text = @"24872";
+  self.hostPortField.placeholder = @"Port";
+  self.hostPortField.borderStyle = UITextBorderStyleRoundedRect;
+  self.hostPortField.backgroundColor = UIColor.whiteColor;
+  self.hostPortField.textColor = UIColor.blackColor;
+  self.hostPortField.keyboardType = UIKeyboardTypeNumberPad;
+  self.hostPortField.translatesAutoresizingMaskIntoConstraints = NO;
+  [self.view addSubview:self.hostPortField];
+
+  self.joinGameButton = [UIButton buttonWithType:UIButtonTypeSystem];
+  [self.joinGameButton setTitle:@"Join Game" forState:UIControlStateNormal];
+  self.joinGameButton.titleLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];
+  self.joinGameButton.translatesAutoresizingMaskIntoConstraints = NO;
+  [self.joinGameButton addTarget:self action:@selector(joinDirectIP) forControlEvents:UIControlEventTouchUpInside];
+  [self.view addSubview:self.joinGameButton];
+
+  self.hostGameButton = [UIButton buttonWithType:UIButtonTypeSystem];
+  [self.hostGameButton setTitle:@"Host Game" forState:UIControlStateNormal];
+  self.hostGameButton.titleLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];
+  self.hostGameButton.translatesAutoresizingMaskIntoConstraints = NO;
+  [self.hostGameButton addTarget:self action:@selector(toggleDirectIPHost) forControlEvents:UIControlEventTouchUpInside];
+  [self.view addSubview:self.hostGameButton];
+
+  __weak SMWGameViewController *weakSelf = self;
+  self.directIPClient = [SMWDirectIPClient new];
+  self.directIPHost = [SMWDirectIPHost new];
+  self.directIPHost.statusHandler = ^(BOOL listening, BOOL peerConnected, NSString *message) {
+    SMWGameViewController *strongSelf = weakSelf;
+    if (!strongSelf) return;
+    strongSelf.statusLabel.text = message;
+    strongSelf.statusLabel.hidden = NO;
+    [strongSelf.hostGameButton setTitle:(listening ? @"Stop Hosting" : @"Host Game") forState:UIControlStateNormal];
+    if (peerConnected) {
+      strongSelf.directIPRole = 1;
+      strongSelf.directIPPeerAddress = nil;
+      [strongSelf.joinGameButton setEnabled:NO];
+      [strongSelf tryStartDirectIPNetplay];
+    } else {
+      [strongSelf.joinGameButton setEnabled:YES];
+      if (strongSelf.directIPRole == 1) {
+        if (strongSelf.directIPNetplayStarted)
+          [strongSelf stopDirectIPNetplayWithMessage:@"The host peer disconnected; the game returned to offline mode."];
+        else {
+          strongSelf.directIPRole = 0;
+          strongSelf.directIPPeerAddress = nil;
+        }
+      }
+    }
+  };
+  self.directIPClient.statusHandler = ^(BOOL connected, NSString *message) {
+    SMWGameViewController *strongSelf = weakSelf;
+    if (!strongSelf) return;
+    strongSelf.statusLabel.text = message;
+    strongSelf.statusLabel.hidden = NO;
+    [strongSelf.joinGameButton setTitle:(connected ? @"Disconnect" : @"Join Game") forState:UIControlStateNormal];
+    if (connected) {
+      strongSelf.directIPRole = 2;
+      strongSelf.directIPPeerAddress = [strongSelf.hostAddressField.text copy];
+      [strongSelf tryStartDirectIPNetplay];
+    } else if (strongSelf.directIPRole == 2) {
+      if (strongSelf.directIPNetplayStarted)
+        [strongSelf stopDirectIPNetplayWithMessage:@"The TCP host connection closed; the game returned to offline mode."];
+      else {
+        strongSelf.directIPRole = 0;
+        strongSelf.directIPPeerAddress = nil;
+      }
+    }
+  };
+
   NSArray<NSString *> *labels = @[@"B", @"Y", @"Select", @"Start",
       @"↑", @"↓", @"←", @"→", @"A", @"X", @"L", @"R"];
   self.touchButtons = [NSMutableArray arrayWithCapacity:12];
@@ -212,7 +309,20 @@ static int16_t g_smwAudioScratch[8192 * 2];
     [self.statusLabel.leadingAnchor constraintGreaterThanOrEqualToAnchor:self.view.leadingAnchor constant:20],
     [self.statusLabel.trailingAnchor constraintLessThanOrEqualToAnchor:self.view.trailingAnchor constant:-20],
     [self.openRomButton.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
-    [self.openRomButton.topAnchor constraintEqualToAnchor:self.statusLabel.bottomAnchor constant:18]
+    [self.hostAddressField.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+    [self.hostAddressField.topAnchor constraintEqualToAnchor:self.statusLabel.bottomAnchor constant:12],
+    [self.hostAddressField.widthAnchor constraintEqualToConstant:260],
+    [self.hostAddressField.heightAnchor constraintEqualToConstant:38],
+    [self.hostPortField.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+    [self.hostPortField.topAnchor constraintEqualToAnchor:self.hostAddressField.bottomAnchor constant:8],
+    [self.hostPortField.widthAnchor constraintEqualToConstant:260],
+    [self.hostPortField.heightAnchor constraintEqualToConstant:38],
+    [self.joinGameButton.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor constant:-70],
+    [self.joinGameButton.topAnchor constraintEqualToAnchor:self.hostPortField.bottomAnchor constant:8],
+    [self.hostGameButton.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor constant:70],
+    [self.hostGameButton.centerYAnchor constraintEqualToAnchor:self.joinGameButton.centerYAnchor],
+    [self.openRomButton.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+    [self.openRomButton.topAnchor constraintEqualToAnchor:self.joinGameButton.bottomAnchor constant:12]
   ]];
 
   [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(controllerDidConnect:)
@@ -404,6 +514,41 @@ static int16_t g_smwAudioScratch[8192 * 2];
   [self presentViewController:alert animated:YES completion:nil];
 }
 
+- (void)toggleDirectIPHost {
+  [self.hostAddressField resignFirstResponder];
+  [self.hostPortField resignFirstResponder];
+  if (self.directIPHost.isListening) {
+    [self.directIPHost stop];
+    return;
+  }
+  NSString *port = self.hostPortField.text ?: @"";
+  [self.directIPHost startOnPort:port];
+}
+
+- (void)joinDirectIP {
+  [self.hostAddressField resignFirstResponder];
+  [self.hostPortField resignFirstResponder];
+  if (self.directIPClient.isConnected) {
+    [self.directIPClient disconnect];
+    [self.joinGameButton setTitle:@"Join Game" forState:UIControlStateNormal];
+    [self stopDirectIPNetplayWithMessage:@"Disconnected from the direct-IP host."];
+    return;
+  }
+  NSString *host = self.hostAddressField.text ?: @"";
+  NSString *port = self.hostPortField.text ?: @"";
+  NSCharacterSet *nonDigits = [[NSCharacterSet decimalDigitCharacterSet] invertedSet];
+  if (host.length == 0 || port.length == 0 || [port rangeOfCharacterFromSet:nonDigits].location != NSNotFound) {
+    [self setStatus:@"Enter a host IP address and numeric port."];
+    return;
+  }
+  unsigned long portNumber = port.longLongValue;
+  if (portNumber == 0 || portNumber > 65535) {
+    [self setStatus:@"Port must be between 1 and 65535."];
+    return;
+  }
+  [self.directIPClient connectToHost:host port:port];
+}
+
 - (void)chooseROM {
   UIDocumentPickerViewController *picker =
       [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeData]
@@ -459,6 +604,7 @@ static int16_t g_smwAudioScratch[8192 * 2];
   if (@available(iOS 15.0, *)) self.displayLink.preferredFrameRateRange = CAFrameRateRangeMake(60, 60, 60);
   else self.displayLink.preferredFramesPerSecond = 60;
   [self.displayLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+  [self tryStartDirectIPNetplay];
 }
 
 - (void)displayFrame:(CADisplayLink *)link {
@@ -477,6 +623,69 @@ static int16_t g_smwAudioScratch[8192 * 2];
     self.statusLabel.hidden = NO;
     self.openRomButton.hidden = YES;
   }
+  if (self.hostStarted && self.directIPRole != 0 && !self.directIPNetplayStarted &&
+      CACurrentMediaTime() >= self.nextDirectIPRetryTime && smw_ios_game_netplay_ready()) {
+    [self tryStartDirectIPNetplay];
+  }
+  if (self.directIPNetplayStarted && !self.directIPNetplayReadyReported &&
+      smw_ios_game_netplay_connected()) {
+    self.directIPNetplayReadyReported = YES;
+    self.statusLabel.text = smw_ios_game_netplay_rollback_active()
+        ? @"UDP peer connected. The framework rollback session is active."
+        : @"UDP peer connected, but rollback did not activate; the framework is using its delay-sync fallback.";
+    self.statusLabel.hidden = NO;
+  }
+}
+
+- (void)tryStartDirectIPNetplay {
+  if (!self.hostStarted || self.directIPRole == 0 || self.directIPNetplayStarted)
+    return;
+  if (!smw_ios_game_netplay_ready()) {
+    self.statusLabel.text = @"Game startup has not finished its co-op and rollback setup yet.";
+    self.statusLabel.hidden = NO;
+    return;
+  }
+  unsigned long tcpPort = self.hostPortField.text.longLongValue;
+  if (tcpPort == 0 || tcpPort >= 65535) {
+    self.statusLabel.text = @"The TCP port must be between 1 and 65534 so its paired UDP port is available.";
+    self.statusLabel.hidden = NO;
+    return;
+  }
+  const char *peer = self.directIPRole == 2 ? self.directIPPeerAddress.UTF8String : NULL;
+  int result = smw_ios_game_start_direct_ip_netplay(
+      self.directIPRole == 1, peer, (uint16_t)tcpPort);
+  if (result != 0) {
+    self.nextDirectIPRetryTime = CACurrentMediaTime() + 1.0;
+    self.statusLabel.text = [NSString stringWithFormat:@"Could not start the framework UDP netplay session (error %d). Retrying…", result];
+    self.statusLabel.hidden = NO;
+    return;
+  }
+  self.directIPNetplayStarted = YES;
+  self.directIPNetplayReadyReported = NO;
+  self.nextDirectIPRetryTime = 0;
+  self.touchPlayer = 0;
+  self.touchInput = 0;
+  smw_ios_game_set_touch_input(0, 0);
+  smw_ios_game_set_touch_input(1, 0);
+  [self.playerSelector setTitle:(self.directIPRole == 1 ? @"P1" : @"P2") forSegmentAtIndex:0];
+  [self.playerSelector setTitle:@"Remote" forSegmentAtIndex:1];
+  self.playerSelector.selectedSegmentIndex = 0;
+  self.playerSelector.enabled = NO;
+  self.statusLabel.text = @"TCP control accepted. Starting the framework UDP session and waiting for the peer…";
+  self.statusLabel.hidden = NO;
+}
+
+- (void)stopDirectIPNetplayWithMessage:(NSString *)message {
+  smw_ios_game_stop_direct_ip_netplay();
+  self.directIPNetplayStarted = NO;
+  self.directIPNetplayReadyReported = NO;
+  self.directIPRole = 0;
+  self.directIPPeerAddress = nil;
+  self.playerSelector.enabled = YES;
+  [self.playerSelector setTitle:@"P1" forSegmentAtIndex:0];
+  [self.playerSelector setTitle:@"P2" forSegmentAtIndex:1];
+  self.statusLabel.text = message;
+  self.statusLabel.hidden = NO;
 }
 
 - (void)restartAudioForCurrentRoute {
@@ -560,6 +769,9 @@ static int16_t g_smwAudioScratch[8192 * 2];
 }
 
 - (void)dealloc {
+  smw_ios_game_stop_direct_ip_netplay();
+  [self.directIPClient disconnect];
+  [self.directIPHost stop];
   [self.displayLink invalidate];
   [self stopAudio];
   smw_ios_game_set_touch_input(0, 0);
