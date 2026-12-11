@@ -54,6 +54,10 @@ if(SNESRECOMP_SELECTED_EXECUTABLE STREQUAL "SuperMarioWorldCoopSNESRecomp")
 endif()
 
 if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    # Online Host/Join uses recomp-net ICE signaling and NAT traversal. Keep
+    # this scoped to iOS so the established desktop build configuration is
+    # unchanged.
+    set(SNESRECOMP_NET_ICE ON CACHE BOOL "Enable ICE for iPadOS online multiplayer" FORCE)
     # The iOS archive is a static game/runtime library consumed by the native
     # UIKit app target. Never compile the desktop process entry point into it.
     set(SMW_IOS_TITLE_SOURCES ${SMW_TITLE_SOURCES})
