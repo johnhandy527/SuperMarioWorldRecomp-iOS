@@ -16,10 +16,13 @@ void SmwRestoreFrameDriverDiagnosticState(uint32_t state) {
     (void)state;
 }
 
-void SmwDrawPpuFrame(void) {
-}
-
+/* The generated game's per-frame entry points. SmwDrawPpuFrame() is still
+ * defined by smw_rtl.c in a desktop setup-host build (that file is only
+ * removed from the iOS source list), so it is not stubbed here. */
 void RunOneFrameOfGame(void) {
+}
+void SmwRunHostFrame(uint32_t inputs) {
+    (void)inputs;
 }
 
 /* The following title adapters require ROM-generated funcs.h/variables.h or
@@ -119,4 +122,7 @@ FalconPresentationPose smw_falcon_presentation_pose_for_state(
 void smw_falcon_restore_selection(int restored_foreign_state) {
     (void)restored_foreign_state;
 }
-void SmwFalconOnStateLoaded(void) {}
+/* SmwFalconOnStateLoaded() is not stubbed here. The Falcon adapter under
+ * overrides/falcon is always compiled (CMakeLists.txt globs overrides) and
+ * defines the real hook, which only resets host latches. A second definition
+ * in this file collides with it at link time. */
