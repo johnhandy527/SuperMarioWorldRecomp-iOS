@@ -158,4 +158,38 @@ These changes establish the source-level path and lifecycle contract. A
 successful generated-code Xcode archive, first-launch/save/relaunch test,
 background/foreground save test, and physical-iPad validation are still
 required before the save lifecycle or playable app can be called device
-verified. Online rollback validation is not part of this project scope.
+verified.
+
+## Direct IP join (first transport milestone)
+
+The native app also provides direct-IP TCP control and an adapter to the
+framework's RNet UDP and rollback facade. The network path is implemented in
+source but still requires an Xcode build and physical two-iPad validation. No
+verified online rollback session or physical-iPad run is claimed.
+
+The native app exposes a **Join Game** form with the initial host address `192.168.1.100` and port `24872`. The address and port remain editable. The client uses Apple's Network.framework TCP connection and a bounded, 10-second line-based control handshake:
+
+- Client sends `SMWNET/1 JOIN\n`.
+- Host replies `SMWNET/1 ACCEPT\n` or `SMWNET/1 REJECT <reason>\n`.
+
+The app declares `NSLocalNetworkUsageDescription` for iOS local-network privacy. The TCP handshake is the control-plane gate. After the same compatible ROM has booted on both devices, the app starts the framework's direct-LAN UDP session on TCP port + 1 and uses the existing input admission and rollback path. A successful TCP handshake alone is not a verified online co-op session.
+
+## Direct IP host listener
+
+The **Host Game** control starts a single-peer TCP listener on the configured port (default `24872`) using Network.framework. It accepts the matching `SMWNET/1 JOIN` line and responds with `SMWNET/1 ACCEPT`. Additional peers are rejected as busy; malformed, oversized, and timed-out handshakes are rejected. The host can stop listening from the same control.
+
+The TCP control connection stays open while the paired RNet UDP session carries gameplay inputs and rollback coordination. The UI distinguishes TCP acceptance from the later UDP-running state; only the latter confirms that the framework transport has connected.
+
+
+## Direct-IP UDP gameplay and rollback
+
+After both devices complete the TCP control handshake and boot the same
+compatible game, the iOS adapter starts the framework's RNet LAN session:
+TCP port 24872 is paired with UDP port 24873. The host binds the UDP port and
+accepts the first valid peer packet; the guest dials the host and uses an
+ephemeral local UDP port. Host and guest are assigned simulation seats 0 and 1.
+The iOS frame callback continues to use the framework's admission/published
+input/finish-frame facade and the registered SMW rollback replay callback.
+The UI reports when the UDP peer is running and whether rollback is active or
+the framework has fallen back to delay-sync. This direct-IP path is LAN-only;
+it does not provide internet NAT traversal.
