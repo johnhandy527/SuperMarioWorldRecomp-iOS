@@ -18,6 +18,19 @@ name: Xcode 27 generated-game iPadOS build
 
 on:
   workflow_dispatch:
+  # Branch-push trigger exists because workflow_dispatch requires the
+  # workflow to be present on the default branch; this lane is being
+  # brought up on the PR stack first.
+  push:
+    branches: [ios/touch-controller-input]
+    paths:
+      - ".github/workflows/ios-generated-game-xcode27.yml"
+      - "CMakeLists.txt"
+      - "ios/**"
+      - "src/**"
+      - "overrides/**"
+      - "title*.json"
+      - "snesrecomp"
 
 permissions:
   contents: read
