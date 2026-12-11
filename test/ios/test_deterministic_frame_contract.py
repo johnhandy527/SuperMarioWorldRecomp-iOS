@@ -9,18 +9,18 @@ HOST = ROOT / "snesrecomp/runner/src/ios/ios_host.c"
 INPUT = ROOT / "src/ios/smw_ios_input.h"
 
 STALLED = "return SNES_IOS_FRAME_STALLED;"
-COMPLETE_FRAME = "static void smw_ios_complete_raster_frame(uint32_t frame, uint16_t player1,"
+COMPLETE_FRAME = "static void smw_ios_complete_raster_frame(uint32_t frame);"
 
 
 class IOSFrameClockContractTests(unittest.TestCase):
     def test_live_and_rollback_share_the_same_raster_boundary(self):
         source = GAME.read_text(encoding="utf-8")
         self.assertIn("uint32_t simulation_tick;", source)
-        # The title hook carries both pads so netplay post-frame sync sees the
-        # same input the guest consumed.
+        # The shared frame-end hook is replay bookkeeping; consumed inputs
+        # are already the exact published pad word passed to the game frame.
         self.assertIn(COMPLETE_FRAME, source)
-        self.assertIn("uint16_t player2) {", source)
-        self.assertIn("smw_game_runtime_end_sim_frame(NULL, frame, player1, player2);", source)
+        self.assertIn("smw_game_runtime_end_sim_frame(NULL, frame);", source)
+        self.assertNotIn("smw_game_runtime_end_sim_frame(NULL, frame, player1, player2);", source)
         self.assertIn("smw_game_runtime_begin_sim_frame(frame);", source)
         self.assertIn("smw_game_runtime_after_frame();", source)
         self.assertIn("smw_ios_raster_pass(tick);", source)
@@ -29,10 +29,9 @@ class IOSFrameClockContractTests(unittest.TestCase):
         self.assertNotIn("smw_game_runtime_end_sim_frame", rollback)
         self.assertNotIn("smw_game_runtime_after_frame", rollback)
         self.assertIn("frame = snes_netplay_sim_tick();", source)
-        # The live paths complete a frame with both seats' pad state.
-        self.assertIn("smw_ios_complete_raster_frame(frame, (uint16_t)(player1 & 0x0fffu),", source)
-        self.assertEqual(source.count("smw_ios_complete_raster_frame(frame, (uint16_t)(player1 & 0x0fffu),\n"),
-                         2)
+        # Online and offline paths share one completion boundary after
+        # the exact input word has been run.
+        self.assertEqual(source.count("smw_ios_complete_raster_frame(frame);"), 2)
 
     def test_stalled_frames_do_not_consume_a_tick(self):
         source = GAME.read_text(encoding="utf-8")
