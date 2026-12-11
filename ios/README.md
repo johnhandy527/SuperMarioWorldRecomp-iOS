@@ -21,9 +21,17 @@ Uniform Type Identifiers. The desktop executable path is unchanged.
 
 ## Generate and build with Xcode
 
-From the repository root on a Mac with Xcode and CMake installed:
+From the repository root on a Mac with Xcode and CMake installed, first generate the ROM-derived C translation units. This uses the pinned `snesrecomp` submodule and the verified original ROM; it does not patch or overwrite the supplied ROM:
 
 ```sh
+ROM_PATH="/absolute/path/to/verified-super-mario-world.smc"
+python3 snesrecomp/tools/build_game.py \
+  --title "$PWD" \
+  --rom "$ROM_PATH" \
+  --build-dir "$PWD/build-ios-xcode" \
+  --cache "$HOME/.cache/snesrecomp" \
+  --generate-only
+
 cmake -S . -B build-ios-xcode -G Xcode \
   -DCMAKE_SYSTEM_NAME=iOS \
   -DCMAKE_OSX_SYSROOT=iphoneos \
@@ -33,7 +41,7 @@ cmake -S . -B build-ios-xcode -G Xcode \
   -DSNESRECOMP_ROOT="$PWD/snesrecomp" \
   -DSNESRECOMP_SELECTED_EXECUTABLE=SuperMarioWorldSNESRecomp \
   -DSNESRECOMP_GENERATED_DIR="$PWD/build-ios-xcode/generated" \
-  -DSNESRECOMP_SETUP_HOST=ON \
+  -DSNESRECOMP_SETUP_HOST=OFF \
   -DSNESRECOMP_BUILD_PROFILE=quick \
   -DSNESRECOMP_ENGINE_PATH=hle \
   -DFETCHCONTENT_BASE_DIR="$PWD/build-ios-xcode/_deps"
@@ -43,6 +51,8 @@ xcodebuild -project build-ios-xcode/SuperMarioWorldSNESRecomp.xcodeproj \
   -destination 'generic/platform=iOS' \
   -archivePath "$PWD/SMWRecompIOS.xcarchive" archive
 ```
+
+The generated directory must contain ROM-derived `.c` files and `funcs.h` before CMake configuration. `SNESRECOMP_SETUP_HOST=OFF` is intentional: configuration fails if generated code is absent, and setup-host stubs are not a playable fallback. This archive command does not by itself install or validate the app on a physical iPad.
 
 For a local device archive, select your Apple Account's **Personal Team** in
 Xcode Signing & Capabilities, replace the example bundle identifier with one
@@ -81,11 +91,44 @@ callback and retains the existing extra-state save/load, snapshot identity,
 and preflight hooks.
 
 The current native app source includes UIKit lifecycle handling, a
-CADisplayLink host loop, document-based ROM selection with ROM identity
+`CADisplayLink` host loop, document-based ROM selection with ROM identity
 verification, Metal frame presentation, on-screen SNES controls, two external
-GameController seats, and AVAudioEngine output with interruption and route
-recovery. These are source-level implementations; they still require an
-Xcode build and physical-iPad runtime validation. The persistent iOS save
-location and save/restore behavior must also be verified against the actual
-native host's writable application container before saves can be called
-complete. Online rollback validation is not part of this project scope.
+`GameController` seats, and AVAudioEngine output with interruption and route
+recovery.
+
+## iOS save location and lifecycle
+
+Before the game host boots, the UIKit controller creates and enters:
+
+```text
+<app sandbox>/Library/Application Support/SuperMarioWorldRecomp/
+```
+
+All framework-relative save paths are rooted under that directory. For the
+standard (non-IPS) title, the native co-op storage policy uses:
+
+- Solo SRAM: `saves/save.srm`
+- Two-player co-op SRAM: `saves/native-coop-v1/save.srm`
+- Last selected roster: `saves/native-coop-v1/last-mode.txt`
+- Unselected/pending roster state: `saves/native-coop-menu/`
+
+The complete solo SRAM path is
+`Library/Application Support/SuperMarioWorldRecomp/saves/save.srm` inside the
+app container; the co-op path adds `native-coop-v1/`. Application Support
+remains in the app sandbox and is included in normal device backups. The save
+folder uses `NSFileProtectionCompleteUntilFirstUserAuthentication`.
+
+Loading occurs during the existing `SmwCoopPrepareStorage` machine-ready
+hook: the persisted roster selection chooses the SRAM namespace and the
+shared runtime calls `RtlReadSram` before normal gameplay uses it. When the
+app enters the background, the UIKit host first stops admitting simulation
+frames, then copies the selected live SRAM image into the iOS storage queue
+and waits for the writer to finish. The app repeats the flush before
+termination and retries a failed flush on foreground resume. The storage
+queue retains failed images for retry rather than silently dropping progress.
+
+These changes establish the source-level path and lifecycle contract. A
+successful generated-code Xcode archive, first-launch/save/relaunch test,
+background/foreground save test, and physical-iPad validation are still
+required before the save lifecycle or playable app can be called device
+verified. Online rollback validation is not part of this project scope.
