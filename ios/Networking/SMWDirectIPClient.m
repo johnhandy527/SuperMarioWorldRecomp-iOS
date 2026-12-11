@@ -51,7 +51,7 @@ static const char kSMWJoinHello[] = "SMWNET/1 JOIN\n";
     NSUInteger generation = self.generation;
 
     nw_endpoint_t endpoint = nw_endpoint_create_host(host.UTF8String, port.UTF8String);
-    nw_parameters_t parameters = nw_parameters_create_tcp(NW_PARAMETERS_DEFAULT_CONFIGURATION);
+    nw_parameters_t parameters = NW_PARAMETERS_DEFAULT_CONFIGURATION;
     self.connection = nw_connection_create(endpoint, parameters);
     if (!self.connection) {
       [self reportConnected:NO message:@"Could not create the network connection."];
@@ -65,7 +65,7 @@ static const char kSMWJoinHello[] = "SMWNET/1 JOIN\n";
       switch (state) {
         case nw_connection_state_ready: {
           dispatch_data_t data = dispatch_data_create((void *)kSMWJoinHello, sizeof(kSMWJoinHello) - 1,
-              self.queue, ^(void *buffer, size_t size) { (void)buffer; (void)size; });
+              self.queue, ^(void) {});
           nw_connection_send(self.connection, data, NW_CONNECTION_DEFAULT_MESSAGE_CONTEXT, true,
                              ^(nw_error_t sendError) {
             if (sendError) {
