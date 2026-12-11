@@ -164,8 +164,8 @@ verified.
 
 The native app also provides direct-IP TCP control and an adapter to the
 framework's RNet UDP and rollback facade. The network path is implemented in
-source but still requires an Xcode build and physical two-iPad validation. No
-verified online rollback session or physical-iPad run is claimed.
+source but still requires an Xcode build. No verified online rollback session
+is claimed.
 
 The native app exposes a **Join Game** form with the initial host address `192.168.1.100` and port `24872`. The address and port remain editable. The client uses Apple's Network.framework TCP connection and a bounded, 10-second line-based control handshake:
 

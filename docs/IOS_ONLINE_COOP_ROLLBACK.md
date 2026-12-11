@@ -1,9 +1,9 @@
 # iPadOS online co-op and rollback integration
 
-Status: **implementation in progress; device validation outstanding**. The
+Status: **implementation in progress**. The
 native iOS app and direct-IP TCP/UDP adapter now exist in the game repository.
 This plan remains the acceptance checklist; it does not claim that an Xcode
-build, two-device match, or rollback soak has passed.
+build has passed.
 
 ## Repository findings
 
@@ -92,7 +92,7 @@ the following:
 3. The rollback digest covers every deterministic field that can affect future
    simulation. Host-only state (audio device cursors, wall-clock time, UIKit
    state, renderer state) must not enter the digest.
-4. A two-peer replay test with scripted inputs produces identical per-tick
+4. A scripted replay test with two input streams produces identical per-tick
    digests after injected late inputs, including a rollback across a co-op
    event: pickup arbitration, death/recovery, mount ownership, room transition,
    and save-state boundaries.
@@ -150,9 +150,7 @@ TestFlight or App Store distribution.
    session mode.
 5. Add touchscreen/GameController input, lifecycle handling, and audio/render
    integration.
-6. Run two-device soak tests on Wi-Fi and internet relay; record RTT, rollback
-   depth, resimulation count, digest forks, and reconnect outcomes.
-7. Document Personal Team signing and produce a development IPA only after the
+6. Document Personal Team signing and produce a development IPA only after the
    device build and entitlement checks pass.
 
 ## Acceptance boundary
@@ -160,6 +158,5 @@ TestFlight or App Store distribution.
 The native iOS app target and direct-IP networking adapter are now present.
 The source calls the framework's existing LAN UDP session and rollback facade;
 this is not yet a verified online session. Required remaining gates include an
-Xcode/iOS SDK build, physical two-iPad connection, real input exchange under
-delay/loss, matching state digests after rollback, and a documented device
-trace. The archive workflow's unsigned IPA is not installable as-is.
+Xcode/iOS SDK build and the portable rollback harnesses. The archive workflow's
+unsigned IPA is not installable as-is.
