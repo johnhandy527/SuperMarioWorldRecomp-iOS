@@ -49,6 +49,7 @@
 @property(nonatomic) BOOL directIPNetplayReadyReported;
 @property(nonatomic) CFTimeInterval nextDirectIPRetryTime;
 @property(nonatomic, copy) NSString *directIPPeerAddress;
+@property(nonatomic, copy) NSString *directIPPort;
 - (void)tryStartDirectIPNetplay;
 - (void)stopDirectIPNetplayWithMessage:(NSString *)message;
 @end
@@ -519,9 +520,11 @@ static int16_t g_smwAudioScratch[8192 * 2];
   [self.hostPortField resignFirstResponder];
   if (self.directIPHost.isListening) {
     [self.directIPHost stop];
+    self.directIPPort = nil;
     return;
   }
   NSString *port = self.hostPortField.text ?: @"";
+  self.directIPPort = port;
   [self.directIPHost startOnPort:port];
 }
 
@@ -530,6 +533,7 @@ static int16_t g_smwAudioScratch[8192 * 2];
   [self.hostPortField resignFirstResponder];
   if (self.directIPClient.isConnected) {
     [self.directIPClient disconnect];
+    self.directIPPort = nil;
     [self.joinGameButton setTitle:@"Join Game" forState:UIControlStateNormal];
     [self stopDirectIPNetplayWithMessage:@"Disconnected from the direct-IP host."];
     return;
@@ -546,6 +550,7 @@ static int16_t g_smwAudioScratch[8192 * 2];
     [self setStatus:@"Port must be between 1 and 65535."];
     return;
   }
+  self.directIPPort = port;
   [self.directIPClient connectToHost:host port:port];
 }
 
@@ -645,7 +650,8 @@ static int16_t g_smwAudioScratch[8192 * 2];
     self.statusLabel.hidden = NO;
     return;
   }
-  unsigned long tcpPort = self.hostPortField.text.longLongValue;
+  NSString *portText = self.directIPPort ?: self.hostPortField.text;
+  unsigned long tcpPort = portText.longLongValue;
   if (tcpPort == 0 || tcpPort >= 65535) {
     self.statusLabel.text = @"The TCP port must be between 1 and 65534 so its paired UDP port is available.";
     self.statusLabel.hidden = NO;
@@ -681,6 +687,7 @@ static int16_t g_smwAudioScratch[8192 * 2];
   self.directIPNetplayReadyReported = NO;
   self.directIPRole = 0;
   self.directIPPeerAddress = nil;
+  if (!self.directIPHost.isListening) self.directIPPort = nil;
   self.playerSelector.enabled = YES;
   [self.playerSelector setTitle:@"P1" forSegmentAtIndex:0];
   [self.playerSelector setTitle:@"P2" forSegmentAtIndex:1];

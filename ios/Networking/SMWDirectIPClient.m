@@ -51,12 +51,10 @@ static const char kSMWJoinHello[] = "SMWNET/1 JOIN\n";
     NSUInteger generation = self.generation;
 
     nw_endpoint_t endpoint = nw_endpoint_create_host(host.UTF8String, port.UTF8String);
-    // iOS 26.5 SDK removed nw_parameters_allocate/create_tcp from the public
-    // headers; plain TCP is a generic parameters object with TCP options
-    // prepended onto its default protocol stack.
-    nw_parameters_t parameters = nw_parameters_create();
-    nw_protocol_stack_t stack = nw_parameters_copy_default_protocol_stack(parameters);
-    nw_protocol_stack_prepend_application_protocol(stack, nw_tcp_create_options());
+    // Plain TCP without TLS. nw_parameters_create_secure_tcp is the
+    // documented constructor and is present in the iOS 26.5 SDK.
+    nw_parameters_t parameters = nw_parameters_create_secure_tcp(
+        NW_PARAMETERS_DISABLE_PROTOCOL, NW_PARAMETERS_DEFAULT_CONFIGURATION);
     self.connection = nw_connection_create(endpoint, parameters);
     if (!self.connection) {
       [self reportConnected:NO message:@"Could not create the network connection."];
