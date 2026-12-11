@@ -36,5 +36,12 @@ jobs:
           cc -std=c11 -Wall -Wextra -Werror -Isrc/ios test/ios/ios_input_mapping_test.c -o /tmp/ios-input-test && /tmp/ios-input-test
       - name: Test packet loss, latency, jitter and reconnection under rollback
         run: python tools/test_net_impairment.py
+      - name: Test session recovery on loss, reordering and a vanished seat
+        run: |
+          cmake -S snesrecomp/lib/recomp-net -B build-net-tests \
+            -DRNET_BUILD_EXAMPLES=OFF -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-net-tests --target session_state_test state_replay_test -j2
+          ./build-net-tests/session_state_test
+          ./build-net-tests/state_replay_test
       - name: Test incomplete installs and saved co-op selection
         run: python tools/test_mod_catalog.py
