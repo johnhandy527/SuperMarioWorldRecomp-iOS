@@ -31,5 +31,7 @@ jobs:
           python tools/test_override_block_owners.py
           python tools/test_coop_storage.py
           python tools/test_coop_storage_queue.py --sdl 2
+          python tools/test_rom_loading_ips.py
+          cc -std=c11 -Wall -Wextra -Werror -Isrc/ios test/ios/ios_input_mapping_test.c -o /tmp/ios-input-test && /tmp/ios-input-test
       - name: Test incomplete installs and saved co-op selection
         run: python tools/test_mod_catalog.py
