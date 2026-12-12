@@ -177,6 +177,9 @@ static void test_host_join_ready_and_start(void) {
     assert(strcmp(last_guest_bind, "0.0.0.0:7778") == 0);
     assert(smw_ios_lobby_set_ready(1) == -1); /* not seated yet */
     in_room = 1; host = 1; all_ready = 1;
+    current_caps.valid = 1; current_caps.rollback = 0;
+    assert(smw_ios_lobby_start() == -1);
+    current_caps.rollback = 1;
     game_ready = 0;
     assert(smw_ios_lobby_set_ready(1) == -1);
     assert(smw_ios_lobby_start() == -1);
@@ -219,10 +222,19 @@ static void test_launch_maps_ice_and_rollback_settings(void) {
 static void test_launch_failure_and_refusal_return_to_room(void) {
     reset(); connected = in_room = 1; launch_pending = 1;
     launch_info.local_slot = 0; launch_info.player_count = 2; launch_info.session_id = 5;
+    current_caps.valid = 1; current_caps.rollback = 1;
+    current_caps.input_delay = 2; current_caps.input_prediction = 6;
     net_start_result = -4;
     assert(smw_ios_lobby_consume_launch() == -1);
     assert(clear_launch_calls == 1 && last_ready_value == 0);
     assert(strstr(smw_ios_lobby_last_error(), "error -4") != NULL);
+
+    reset(); connected = in_room = 1; launch_pending = 1;
+    launch_info.local_slot = 0; launch_info.player_count = 2; launch_info.session_id = 6;
+    current_caps.valid = 1; current_caps.rollback = 0;
+    assert(smw_ios_lobby_consume_launch() == -1);
+    assert(net_start_calls == 0 && clear_launch_calls == 1 && last_ready_value == 0);
+    assert(strstr(smw_ios_lobby_last_error(), "rollback") != NULL);
 
     reset(); connected = in_room = 1; net_active = 1; return_requested = 1;
     smw_ios_lobby_pump();
