@@ -101,7 +101,7 @@ These changes establish the source-level path and lifecycle contract. The portab
 
 ## Multiplayer verification policy
 
-A live two-device or two-iPad session is **not required** for development acceptance, regression testing, or release sign-off. Do not block completion on physical-device pairing, two-device LAN access, or a live session between separate iPads.
+A live two-device or two-iPad session is **not required** for development acceptance, regression testing, or release sign-off. Run Host and Join as separate processes on one machine; do not block completion on physical-device pairing or two-iPad LAN access.
 
 The required networking verification runs the Host and Join peers as **independent operating-system processes on one machine**. The test must exercise the real session protocol and UDP transport (not mocked bridge callbacks): establish Host/Join, exchange packets in both directions, inject delayed and reordered inputs, verify rollback/resynchronization, and compare deterministic state hashes after recovery. Record process logs and test results. Keep native iPadOS build/device behavior clearly labeled as unverified unless separately tested; this does not require two physical devices.
 
@@ -117,7 +117,7 @@ The native app exposes a **Join Game** form with the initial host address `192.1
 - Client sends `SMWNET/2 JOIN\n`.
 - Host replies `SMWNET/2 ACCEPT <8-hex-session-id>\n` or `SMWNET/2 REJECT <reason>\n`.
 
-The app declares `NSLocalNetworkUsageDescription` for iOS local-network privacy. The TCP handshake is the control-plane gate. After the same compatible ROM has booted on both devices, the app starts the framework's direct-LAN UDP session on TCP port + 1 and uses the existing input admission and rollback path. A successful TCP handshake alone is not a verified online co-op session.
+The app declares `NSLocalNetworkUsageDescription` for iOS local-network privacy. The TCP handshake is the control-plane gate. After the same compatible ROM has booted in both peer processes, the app starts the framework's direct-LAN UDP session on TCP port + 1 and uses the existing input admission and rollback path. A successful TCP handshake alone is not a verified online co-op session.
 
 ## Direct IP host listener
 
@@ -128,13 +128,17 @@ The TCP control connection stays open while the paired RNet UDP session carries 
 
 ## Direct-IP UDP gameplay and rollback
 
-After both devices complete the TCP control handshake and boot the same
+After both peer processes complete the TCP control handshake and boot the same
 compatible game, the iOS adapter starts the framework's RNet LAN session:
 TCP port 24872 is paired with UDP port 24873. The host binds the UDP port and
 accepts the first valid peer packet; the guest dials the host and uses an
 ephemeral local UDP port. Host and guest are assigned simulation seats 0 and 1.
 The iOS frame callback continues to use the framework's admission/published
-input/finish-frame facade and the registered SMW rollback replay callback.
+input/finish-frame facade and the registered SMW rollback replay callback. The
+portable `smw_ios_netplay_config_test` validates that the adapter passes the
+same negotiated session ID, two-seat mapping, and paired UDP endpoint into the
+SNES netplay facade; it does not substitute for packet-level or ROM-backed
+gameplay verification.
 The UI reports when the UDP peer is running and whether rollback is active or
 the framework has fallen back to delay-sync. This direct-IP path is LAN-only;
 it does not provide internet NAT traversal.
