@@ -7,7 +7,9 @@
 #include "snes_lobby_client.h"
 #include "snes_netplay.h"
 #include "smw_ios_game.h"
+#ifndef SNESRECOMP_ROM_EXPECTED_SHA256
 #include "snesrecomp_rom_identity.h"
+#endif
 
 static char g_lobby_error[192];
 
