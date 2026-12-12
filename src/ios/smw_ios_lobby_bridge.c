@@ -55,8 +55,9 @@ int smw_ios_lobby_connect(const char *websocket_url, const char *display_name)
 
 void smw_ios_lobby_pump(void)
 {
-    if (snes_lobby_connected())
-        snes_lobby_pump();
+    /* The lobby pump also completes the initial WebSocket handshake; it must
+     * run while connecting, not only after connected() becomes true. */
+    snes_lobby_pump();
 
     if (!snes_netplay_active())
         return;
@@ -81,10 +82,9 @@ void smw_ios_lobby_disconnect(void)
 {
     if (snes_netplay_active())
         snes_netplay_shutdown();
-    if (snes_lobby_connected()) {
+    if (snes_lobby_in_lobby())
         (void)snes_lobby_leave();
-        snes_lobby_disconnect();
-    }
+    snes_lobby_disconnect();
 }
 
 int smw_ios_lobby_refresh(void)
