@@ -72,6 +72,8 @@ def main() -> None:
     assert "smw_ios_metal_renderer_present" in app and "smw_ios_metal_renderer_present" in metal
     assert "MTLCreateSystemDefaultDevice" in metal
     assert "MTLPixelFormatBGRA8Unorm" in metal
+    # SNES pixels are packed 0x00RRGGBB; the CAMetalLayer must force alpha opaque.
+    assert "float4(color.rgb,1.0)" in metal
     assert "gameImageView.image" not in app
     assert "#import <GameController/GameController.h>" in app
     assert "GCControllerDidConnectNotification" in app
