@@ -82,9 +82,16 @@ readiness, launch payloads, and session startup to the shared lobby and
 netplay/rollback backend; UIKit does not implement a separate wire protocol.
 The game loop is held while the local player is seated in a waiting room.
 
-These are source integrations, not verified device behavior. No iOS-SDK build, signed IPA, iPad installation, ROM-backed device boot, native
-audio/controller runtime check, or live lobby connection has been completed
-in this environment. Source-contract checks do not prove Objective-C/C
+Rollback acceptance is performed by hosted CI using the shared framework's
+multi-process UDP loopback impairment harness and saved-replay sample tests.
+A two-physical-iPad Host/Join rollback session is **not required**. The
+framework harness validates shared netplay behavior with its deterministic
+test engine; it is not a ROM-backed end-to-end test of the iOS UIKit lobby
+bridge.
+
+The native iOS build, signed IPA, ROM-backed device boot, native
+audio/controller runtime behavior, and live lobby integration remain separate
+validation items. Source-contract checks do not prove Objective-C/C
 compilation or runtime behavior. Keep PR #2 and the framework shared-startup
 PR open and unmerged until the native build and required functionality are
 validated.
