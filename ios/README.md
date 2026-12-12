@@ -114,14 +114,14 @@ framework's RNet UDP and rollback facade. The network path is implemented in sou
 
 The native app exposes a **Join Game** form with the initial host address `192.168.1.100` and port `24872`. The address and port remain editable. The client uses Apple's Network.framework TCP connection and a bounded, 10-second line-based control handshake:
 
-- Client sends `SMWNET/1 JOIN\n`.
-- Host replies `SMWNET/1 ACCEPT\n` or `SMWNET/1 REJECT <reason>\n`.
+- Client sends `SMWNET/2 JOIN\n`.
+- Host replies `SMWNET/2 ACCEPT <8-hex-session-id>\n` or `SMWNET/2 REJECT <reason>\n`.
 
 The app declares `NSLocalNetworkUsageDescription` for iOS local-network privacy. The TCP handshake is the control-plane gate. After the same compatible ROM has booted on both devices, the app starts the framework's direct-LAN UDP session on TCP port + 1 and uses the existing input admission and rollback path. A successful TCP handshake alone is not a verified online co-op session.
 
 ## Direct IP host listener
 
-The **Host Game** control starts a single-peer TCP listener on the configured port (default `24872`) using Network.framework. It accepts the matching `SMWNET/1 JOIN` line and responds with `SMWNET/1 ACCEPT`. Additional peers are rejected as busy; malformed, oversized, and timed-out handshakes are rejected. The host can stop listening from the same control.
+The **Host Game** control starts a single-peer TCP listener on the configured port (default `24872`) using Network.framework. It accepts the matching `SMWNET/2 JOIN` line and responds with `SMWNET/2 ACCEPT <8-hex-session-id>`. Additional peers are rejected as busy; malformed, oversized, and timed-out handshakes are rejected. The host can stop listening from the same control.
 
 The TCP control connection stays open while the paired RNet UDP session carries gameplay inputs and rollback coordination. The host creates a fresh nonzero session ID during the TCP handshake, the client validates and stores it, and both peers configure RNet with that same ID. This binds UDP packets to the accepted TCP control session and prevents unrelated or stale LAN datagrams from joining a generic fixed-ID session. The UI distinguishes TCP acceptance from the later UDP-running state; only the latter confirms that the framework transport has connected.
 
