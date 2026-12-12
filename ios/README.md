@@ -99,6 +99,14 @@ queue retains failed images for retry rather than silently dropping progress.
 
 These changes establish the source-level path and lifecycle contract. The portable storage tests do not verify UIKit lifecycle behavior, actual app-container writes, or a running native game. Those runtime behaviors remain unverified.
 
+## Multiplayer verification policy
+
+A live two-device or two-iPad session is **not required** for development acceptance, regression testing, or release sign-off. Do not block completion on physical-device pairing, two-device LAN access, or a live session between separate iPads.
+
+The required networking verification runs the Host and Join peers as **independent operating-system processes on one machine**. The test must exercise the real session protocol and UDP transport (not mocked bridge callbacks): establish Host/Join, exchange packets in both directions, inject delayed and reordered inputs, verify rollback/resynchronization, and compare deterministic state hashes after recovery. Record process logs and test results. Keep native iPadOS build/device behavior clearly labeled as unverified unless separately tested; this does not require two physical devices.
+
+This policy changes the verification environment only. It does not remove or disable the iOS Host/Join UI, TCP control handshake, RNet UDP transport, rollback implementation, or two-seat gameplay support.
+
 ## Direct IP join (first transport milestone)
 
 The native app also provides direct-IP TCP control and an adapter to the
