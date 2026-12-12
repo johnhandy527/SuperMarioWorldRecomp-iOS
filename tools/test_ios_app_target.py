@@ -60,6 +60,9 @@ def main() -> None:
     assert "snesrecomp_ios_host_set_touch" in app
     assert "UIApplicationWillResignActiveNotification" in app
     assert "UIApplicationDidBecomeActiveNotification" in app
+    assert "UIApplicationWillTerminateNotification" in app
+    assert "smw_ios_game_flush_sram" in app and "smw_ios_game_flush_sram" in descriptor
+    assert "SmwCoopQueueStorage()" in descriptor and "SmwCoopFinishStorage()" in descriptor
     assert "self.displayLink.paused = YES" in app
     assert "self.displayLink.paused = NO" in app
     assert "smw_ios_game_set_frame_callback" in app
