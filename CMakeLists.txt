@@ -102,40 +102,6 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
         CFG_DIR "${SMW_IOS_CFG_DIR}"
         SOURCES ${SMW_IOS_TITLE_SOURCES} ${SMW_OVERRIDE_SOURCES}
         DEFINITIONS ${SMW_DEFINITIONS})
-    # Xcode cannot represent generator-expression source entries that differ
-    # between Debug and Release. The shared diagnostics module adds the
-    # debug-only server through such an entry; it is not part of the iOS host.
-    get_target_property(_smw_ios_sources ${SMW_TARGET} SOURCES)
-    list(FILTER _smw_ios_sources EXCLUDE REGEX "debug_server\\.c")
-    set_property(TARGET ${SMW_TARGET} PROPERTY SOURCES "${_smw_ios_sources}")
-
-    # recomp-net's BSD route-table gateway probe uses net/route.h, which is
-    # absent from the iOS SDK. Keep the portable STUN/relay transports and
-    # disable only this optional local-gateway discovery on iOS.
-    include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/ios_recomp_net_compat.cmake")
-    smw_patch_recomp_net_for_ios_sdk()
-    if(CMAKE_GENERATOR STREQUAL "Xcode")
-        # Xcode cannot encode config-dependent source COMPILE_DEFINITIONS.
-        # The shared diagnostics module attaches Debug-only generator
-        # expressions to runner translation units. Diagnostics are disabled
-        # for this iOS app build; retain all non-config-dependent definitions
-        # (for example the selected native APU implementation).
-        get_target_property(_smw_xcode_sources ${SMW_TARGET} SOURCES)
-        foreach(_smw_source IN LISTS _smw_xcode_sources)
-            if(_smw_source MATCHES "^\\$<")
-                continue()
-            endif()
-            get_source_file_property(_smw_source_definitions
-                "${_smw_source}" COMPILE_DEFINITIONS)
-            if(_smw_source_definitions AND
-               NOT _smw_source_definitions STREQUAL "NOTFOUND")
-                list(FILTER _smw_source_definitions EXCLUDE REGEX "CONFIG:Debug")
-                set_source_files_properties("${_smw_source}"
-                    PROPERTIES COMPILE_DEFINITIONS "${_smw_source_definitions}")
-            endif()
-        endforeach()
-    endif()
-
     # The framework requires every target that ships the preloaded mod catalog
     # to declare it explicitly. This applies to the native iOS game library too.
     snesrecomp_target_mod_catalog(${SMW_TARGET}
@@ -144,8 +110,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     target_include_directories(${SMW_TARGET} PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/ios/Renderer")
 
-    # Build the actual UIKit application bundle in the same Xcode project as
-    # the native game archive. The desktop executable path below is unchanged.
+    # Declare the UIKit application bundle as an iOS-only target. Portable
+    # Linux CI does not compile or package this Apple-platform bundle.
     enable_language(OBJC)
     add_executable(SMWRecompIOS MACOSX_BUNDLE
         ios/App/main.m
@@ -185,14 +151,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
         ${SMW_COREGRAPHICS})
     set_target_properties(SMWRecompIOS PROPERTIES
         MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/ios/Info.plist"
-        XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "com.example.smwrecomp.ios"
-        XCODE_ATTRIBUTE_PRODUCT_NAME "Super Mario World Recomp"
-        XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2"
-        XCODE_ATTRIBUTE_SUPPORTS_MACCATALYST "NO"
-        # Xcode 27 dropped iOS < 15.0 deployment targets (supported range
-        # 15.0-27.1.x); 15.0 is the minimum that builds on both toolchains.
-        XCODE_ATTRIBUTE_IPHONEOS_DEPLOYMENT_TARGET "15.0"
-        XCODE_ATTRIBUTE_GENERATE_INFOPLIST_FILE "NO")
+        MACOSX_BUNDLE_GUI_IDENTIFIER "com.example.smwrecomp.ios"
+        MACOSX_BUNDLE_BUNDLE_NAME "Super Mario World Recomp")
 else()
     # Preserve the established desktop executable, SDL host, launcher,
     # content staging, and build-identity behavior without modification.
