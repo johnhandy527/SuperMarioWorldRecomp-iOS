@@ -39,6 +39,8 @@ jobs:
         run: |
           git -C snesrecomp submodule update --init lib/recomp-net
           python tools/test_net_impairment.py
+      - name: Test saved replay input-sample comparison
+        run: python tests/netplay/test_replay_samples.py
       - name: Test roster, state, hooks and persistence
         run: |
           python tools/test_native_coop.py
