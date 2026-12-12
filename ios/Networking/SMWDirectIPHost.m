@@ -128,6 +128,8 @@ static const NSUInteger kSMWMaximumHandshakeBytes = 1024;
     if (!self || generation != self.generation || self.peer != connection) return;
     if (error) {
       self.peer = nil;
+      self.handshakeAccepted = NO;
+      self.sessionID = 0;
       nw_connection_cancel(connection);
       [self reportListening:(self.listener != nil) peer:NO message:@"Player failed during join handshake."];
       return;
@@ -164,6 +166,8 @@ static const NSUInteger kSMWMaximumHandshakeBytes = 1024;
     }
     if (isComplete) {
       self.peer = nil;
+      self.handshakeAccepted = NO;
+      self.sessionID = 0;
       nw_connection_cancel(connection);
       [self reportListening:(self.listener != nil) peer:NO message:@"Player closed connection before sending a join request."];
       return;
@@ -188,6 +192,7 @@ static const NSUInteger kSMWMaximumHandshakeBytes = 1024;
     if (error || isComplete) {
       self.peer = nil;
       self.handshakeAccepted = NO;
+      self.sessionID = 0;
       [self.receiveBuffer setLength:0];
       nw_connection_cancel(connection);
       [self reportListening:(self.listener != nil) peer:NO
@@ -203,6 +208,7 @@ static const NSUInteger kSMWMaximumHandshakeBytes = 1024;
   NSString *line = [NSString stringWithFormat:@"SMWNET/2 REJECT %@\n", reason];
   self.peer = nil;
   self.handshakeAccepted = NO;
+  self.sessionID = 0;
   [self sendLine:line onConnection:connection closeAfterSend:YES];
   [self reportListening:(self.listener != nil) peer:NO message:[NSString stringWithFormat:@"Rejected incoming player: %@.", reason]];
 }
