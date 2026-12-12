@@ -102,6 +102,8 @@ def main() -> None:
     assert "snes_lobby_request_start" in lobby
     assert "snes_lobby_try_fill_launch" in lobby
     assert "snes_netplay_start(&cfg)" in lobby
+    assert "launch.player_count != 2" in lobby
+    assert "cfg.slot_count = 2" in lobby
     assert "snes_netplay_peer_disconnected(10000)" in lobby
     assert "snes_netplay_return_to_lobby_requested()" in lobby
     assert "snes_netplay_clear_return_to_lobby()" in lobby
