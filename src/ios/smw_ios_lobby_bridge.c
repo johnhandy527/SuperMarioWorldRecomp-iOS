@@ -35,7 +35,7 @@ static void default_match_caps(SnesLobbyMatchCaps *caps)
     caps->valid = 1;
     caps->input_delay = 2;
     caps->rollback = 1;
-    caps->input_prediction = 8;
+    caps->input_prediction = 6;
     caps->widescreen_hud = 1;
 }
 
