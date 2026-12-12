@@ -46,7 +46,7 @@ two physical iPads or a live two-device Host/Join session.
 - [ ] Force-quit the app, relaunch it, load the same co-op roster, and verify the exact saved value is restored.
 - [ ] Repeat with a failed/temporarily unavailable save destination and confirm the queued image is retained and retried; no silent data loss is acceptable.
 
-## Lobby UI and lifecycle
+## Lobby and session integration
 
 - [ ] Connect to the configured lobby service and confirm connecting, ready,
       and disconnected states are reported accurately.
