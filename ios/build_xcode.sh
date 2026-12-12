@@ -10,12 +10,6 @@ TARGET="SuperMarioWorldCoopIPad"
 PROJECT="$BUILD_DIR/$TARGET.xcodeproj"
 GENERATED_DIR="$BUILD_DIR/generated"
 
-if ! xcodebuild -version | grep -Eq '^Xcode 27([.]|$)'; then
-  echo "This iPadOS build is pinned to the Xcode 27 toolchain. Selected Xcode:" >&2
-  xcodebuild -version >&2
-  exit 2
-fi
-
 if [ ! -f "$ROOT/snesrecomp/tools/build_game.py" ]; then
   echo "Missing snesrecomp submodule. Run: git submodule update --init --recursive" >&2
   exit 2
