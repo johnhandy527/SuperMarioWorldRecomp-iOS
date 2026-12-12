@@ -5,6 +5,10 @@ on:
   push:
     branches: [main, feat/native-simultaneous-coop]
 
+concurrency:
+  group: native-coop-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
