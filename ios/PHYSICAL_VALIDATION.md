@@ -5,7 +5,7 @@ checks and simulator builds do not satisfy it.
 
 ## Build and install
 
-- [ ] Build the SuperMarioWorldCoopIPad target with Xcode 27 and a verified
+- [ ] Build the SuperMarioWorldCoopIPad target with the installed Xcode toolchain and a verified
       stock ROM supplied locally through ROM_PATH.
 - [ ] Sign with the developer's Personal Team and a unique bundle identifier.
 - [ ] Export a signed development IPA with `EXPORT_IPA=1` and confirm the
