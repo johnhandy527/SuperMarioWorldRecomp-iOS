@@ -20,6 +20,7 @@ typedef struct SmwIOSLobbyRoom {
 
 typedef struct SmwIOSLobbySnapshot {
     int connected;
+    int server_ready;
     int in_lobby;
     int is_host;
     int local_ready;
