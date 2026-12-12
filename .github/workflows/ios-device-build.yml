@@ -1,0 +1,38 @@
+name: iOS device SDK build
+
+on:
+  push:
+    paths:
+      - 'ios/**'
+      - 'src/host_spike/**'
+      - 'src/mods/coop/**'
+      - 'src/smw_video.c'
+      - 'src/smw_renderer.h'
+      - 'snesrecomp'
+      - '.github/workflows/ios-device-build.yml'
+  pull_request:
+    paths:
+      - 'ios/**'
+      - 'src/host_spike/**'
+      - 'src/mods/coop/**'
+      - 'src/smw_video.c'
+      - 'src/smw_renderer.h'
+      - 'snesrecomp'
+      - '.github/workflows/ios-device-build.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  device-build:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Initialize framework
+        run: git submodule update --init snesrecomp
+      - name: Build unsigned iPhoneOS app
+        run: |
+          xcodebuild -project ios/SMWHost.xcodeproj -target SMWHost \
+            -configuration Debug -sdk iphoneos \
+            CODE_SIGNING_ALLOWED=NO "SYMROOT=$RUNNER_TEMP/smw-device-build" build
