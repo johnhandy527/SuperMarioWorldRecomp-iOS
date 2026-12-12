@@ -7,7 +7,7 @@
 #include "snes_lobby_client.h"
 #include "snes_netplay.h"
 
-static int configured, connected, in_room, host, ready, all_ready, launch_pending;
+static int configured, connected, server_ready, in_room, host, ready, all_ready, launch_pending;
 static const char *last_disc_fp;
 static SnesLobbyModOfferFn installed_mod_offer;
 static int game_ready = 1, net_active, net_running, peer_lost, return_requested;
@@ -61,6 +61,7 @@ int snes_lobby_request_start(const SnesLobbyMatchCaps *caps) {
 }
 
 int rnet_lobby_connected(void) { return connected; }
+int rnet_lobby_ready(void) { return server_ready; }
 void rnet_lobby_disconnect(void) { connected = 0; }
 void rnet_lobby_pump(void) {}
 void rnet_lobby_request_list(void) { request_lists++; }
@@ -109,7 +110,7 @@ uint32_t snes_netplay_sim_tick(void) { return sim_tick; }
 int smw_ios_game_netplay_ready(void) { return game_ready; }
 
 static void reset(void) {
-    configured = connected = in_room = host = ready = all_ready = launch_pending = 0;
+    configured = connected = server_ready = in_room = host = ready = all_ready = launch_pending = 0;
     game_ready = 1; net_active = net_running = peer_lost = return_requested = 0;
     request_lists = set_ready_calls = clear_launch_calls = leave_calls = 0;
     connect_calls = create_calls = join_calls = start_calls = shutdown_calls = 0;
@@ -137,7 +138,7 @@ static void test_connect_and_room_filter(void) {
     assert(last_disc_fp && last_disc_fp[0]);
     assert(installed_mod_offer != NULL);
     assert(installed_mod_offer(NULL, 0, NULL) == 0);
-    connected = 1;
+    connected = 1; server_ready = 1;
     snprintf(rows[0].lobby_id, sizeof(rows[0].lobby_id), "smw-room");
     snprintf(rows[0].name, sizeof(rows[0].name), "SMW Room");
     snprintf(rows[0].game_name, sizeof(rows[0].game_name), "Super Mario World");
@@ -148,6 +149,9 @@ static void test_connect_and_room_filter(void) {
     snprintf(rows[2].game_name, sizeof(rows[2].game_name), "Super Mario World");
     snprintf(rows[2].game_version, sizeof(rows[2].game_version), "different");
     row_count = 3;
+    server_ready = 0;
+    assert(smw_ios_lobby_refresh() == -1 && request_lists == 0);
+    server_ready = 1;
     assert(smw_ios_lobby_refresh() == 0 && request_lists == 1);
     assert(smw_ios_lobby_room_count() == 1);
     assert(smw_ios_lobby_room_get(0, &room));
@@ -198,7 +202,7 @@ static void test_launch_maps_ice_and_rollback_settings(void) {
     smw_ios_lobby_pump();
     assert(shutdown_calls == 1 && !net_active && last_ready_value == 0);
     assert(smw_ios_lobby_snapshot(&snapshot) == 0);
-    assert(!snapshot.netplay_active && snapshot.connected && snapshot.in_lobby);
+    assert(!snapshot.netplay_active && snapshot.connected && snapshot.server_ready && snapshot.in_lobby);
     assert(strstr(snapshot.error, "disconnected") != NULL);
 }
 
