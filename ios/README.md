@@ -16,7 +16,8 @@ entry point remain on the existing non-iOS CMake path.
   background/foreground transitions.
 - Two on-screen controller banks feed the two real 12-bit SNES input masks.
 - The game descriptor binds the PPU to a 256x224 ARGB frame surface and sends
-  completed frames to the UIKit image view. The co-op IPS is copied into
+  completed frames to a CAMetalLayer-backed presenter using a nearest-neighbor
+  Metal texture pipeline; the UIKit view owns the drawable surface. The co-op IPS is copied into
   `SuperMarioWorldCoopIPad.app/assets/patches/smw_coop.ips`, the exact
   executable-relative location resolved by the game descriptor.
 - Save data is rooted in the app's persistent Application Support directory;
