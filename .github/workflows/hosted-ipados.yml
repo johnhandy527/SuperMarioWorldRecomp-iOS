@@ -34,6 +34,11 @@ jobs:
       - name: Validate native iPadOS source contract
         run: python3 tools/test_ios_app_target.py
 
+      - name: Test rollback under simulated latency, jitter, loss, and peer faults
+        run: |
+          git -C snesrecomp submodule update --init lib/recomp-net
+          python3 tools/test_net_impairment.py
+
       - name: Test saved rollback replay samples
         run: python3 tests/netplay/test_replay_samples.py
 
