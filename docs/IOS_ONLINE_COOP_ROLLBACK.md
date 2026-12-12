@@ -1,9 +1,6 @@
 # iPadOS online co-op and rollback integration
 
-Status: **implementation in progress**. The
-native iOS app and direct-IP TCP/UDP adapter now exist in the game repository.
-This plan remains the acceptance checklist; it does not claim that an Xcode
-build has passed.
+Status: **implementation in progress**. The native iOS app source and lobby/netplay bridge exist in the game repository. This plan remains the acceptance checklist; no native iPadOS application build or runtime verification is claimed. The project build policy excludes macOS and Xcode.
 
 ## Repository findings
 
@@ -151,22 +148,9 @@ wire protocol. Standard online rooms should not require local-network
 discovery; if Bonjour/LAN discovery is added, include the corresponding local
 network privacy usage description and service declarations.
 
-## Free Apple ID signing
+## Build policy
 
-The iOS project should use Xcode automatic signing with a Personal Team:
-
-- `CODE_SIGN_STYLE = Automatic`
-- `CODE_SIGN_IDENTITY = Apple Development`
-- `DEVELOPMENT_TEAM` is supplied locally in Xcode or an ignored local
-  xcconfig; never commit a real Team ID.
-- Use a unique bundle identifier. The checked-in example is deliberately a
-  placeholder and must be changed before signing.
-- Do not commit certificates, private keys, provisioning profiles, or
-  `ExportOptions.plist` containing account-specific values.
-
-Personal Team profiles expire after seven days. Rebuild/reinstall from Xcode
-after expiry. Free Personal Team signing is for device development, not
-TestFlight or App Store distribution.
+The project intentionally has no macOS or Xcode build, archive, signing, or IPA workflow. Linux CI runs the portable C/C++ regression suite and netplay/rollback harnesses only. These checks do not compile or launch the UIKit/Metal application bundle. No stub build is accepted as proof of a playable ROM-backed game.
 
 ## Implementation order
 
@@ -184,6 +168,4 @@ TestFlight or App Store distribution.
 
 The native iOS app target and direct-IP networking adapter are now present.
 The source calls the framework's existing LAN UDP session and rollback facade;
-this is not yet a verified online session. Required remaining gates include an
-Xcode/iOS SDK build and the portable rollback harnesses. The archive workflow's
-unsigned IPA is not installable as-is.
+this is not yet a verified online session. Required remaining gates include ROM-backed game validation and the portable rollback harnesses. The no-Mac/no-Xcode project policy means the current CI does not produce a native app binary or IPA.
