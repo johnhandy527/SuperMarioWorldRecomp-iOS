@@ -12,6 +12,7 @@ static const char *last_disc_fp;
 static SnesLobbyModOfferFn installed_mod_offer;
 static int game_ready = 1, net_active, net_running, peer_lost, return_requested;
 static int request_lists, set_ready_calls, clear_launch_calls, leave_calls;
+static int lobby_pump_calls, lobby_disconnect_calls;
 static int connect_calls, create_calls, join_calls, start_calls, shutdown_calls;
 static int net_start_result, net_start_calls, connect_wait_resets;
 static const char *last_url, *last_name, *last_game, *last_version, *last_host_bind;
@@ -62,8 +63,8 @@ int snes_lobby_request_start(const SnesLobbyMatchCaps *caps) {
 
 int rnet_lobby_connected(void) { return connected; }
 int rnet_lobby_ready(void) { return server_ready; }
-void rnet_lobby_disconnect(void) { connected = 0; }
-void rnet_lobby_pump(void) {}
+void rnet_lobby_disconnect(void) { lobby_disconnect_calls++; connected = 0; }
+void rnet_lobby_pump(void) { lobby_pump_calls++; }
 void rnet_lobby_request_list(void) { request_lists++; }
 int rnet_lobby_list_count(void) { return row_count; }
 int rnet_lobby_list_get(int i, SnesLobbyRow *out) {
@@ -113,6 +114,7 @@ static void reset(void) {
     configured = connected = server_ready = in_room = host = ready = all_ready = launch_pending = 0;
     game_ready = 1; net_active = net_running = peer_lost = return_requested = 0;
     request_lists = set_ready_calls = clear_launch_calls = leave_calls = 0;
+    lobby_pump_calls = lobby_disconnect_calls = 0;
     connect_calls = create_calls = join_calls = start_calls = shutdown_calls = 0;
     net_start_result = net_start_calls = connect_wait_resets = 0;
     last_url = last_name = last_game = last_version = last_host_bind = NULL;
@@ -135,6 +137,8 @@ static void test_connect_and_room_filter(void) {
     assert(strcmp(last_name, "Player One") == 0);
     assert(strcmp(last_game, "Super Mario World") == 0);
     assert(last_version && last_version[0]);
+    smw_ios_lobby_pump();
+    assert(lobby_pump_calls == 1); /* Pump while connecting, before connected(). */
     assert(last_disc_fp && last_disc_fp[0]);
     assert(installed_mod_offer != NULL);
     assert(installed_mod_offer(NULL, 0, NULL) == 0);
@@ -208,6 +212,8 @@ static void test_launch_maps_ice_and_rollback_settings(void) {
     assert(smw_ios_lobby_snapshot(&snapshot) == 0);
     assert(!snapshot.netplay_active && snapshot.connected && snapshot.server_ready && snapshot.in_lobby);
     assert(strstr(snapshot.error, "disconnected") != NULL);
+    smw_ios_lobby_disconnect();
+    assert(lobby_disconnect_calls == 1);
 }
 
 static void test_launch_failure_and_refusal_return_to_room(void) {
