@@ -13,7 +13,7 @@
 #include "mods/coop/coop_storage.h"
 #include "runner_input.h"
 #include "snes_netplay.h"
-#include "ios/smw_ios_netplay_config.h"
+#include "smw_ios_netplay_config.h"
 #include "rom_identity.h"
 #include "snesrecomp_rom_identity.h"
 #include "snes/ppu.h"
