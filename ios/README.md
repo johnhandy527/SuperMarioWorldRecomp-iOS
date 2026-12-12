@@ -123,7 +123,7 @@ The app declares `NSLocalNetworkUsageDescription` for iOS local-network privacy.
 
 The **Host Game** control starts a single-peer TCP listener on the configured port (default `24872`) using Network.framework. It accepts the matching `SMWNET/1 JOIN` line and responds with `SMWNET/1 ACCEPT`. Additional peers are rejected as busy; malformed, oversized, and timed-out handshakes are rejected. The host can stop listening from the same control.
 
-The TCP control connection stays open while the paired RNet UDP session carries gameplay inputs and rollback coordination. The UI distinguishes TCP acceptance from the later UDP-running state; only the latter confirms that the framework transport has connected.
+The TCP control connection stays open while the paired RNet UDP session carries gameplay inputs and rollback coordination. The host creates a fresh nonzero session ID during the TCP handshake, the client validates and stores it, and both peers configure RNet with that same ID. This binds UDP packets to the accepted TCP control session and prevents unrelated or stale LAN datagrams from joining a generic fixed-ID session. The UI distinguishes TCP acceptance from the later UDP-running state; only the latter confirms that the framework transport has connected.
 
 
 ## Direct-IP UDP gameplay and rollback
