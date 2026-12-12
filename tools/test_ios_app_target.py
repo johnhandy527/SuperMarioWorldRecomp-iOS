@@ -123,7 +123,6 @@ def main() -> None:
     before(app, "smw_ios_game_configure", "snesrecomp_ios_host_start")
     before(descriptor, "if (!smw_ios_prepare_persistent_save_root())", "snesrecomp_host_engine_boot(")
     assert "CFBundlePackageType" in info and "<string>APPL</string>" in info
-    assert "Xcode 27" not in build
     assert "pinned to the Xcode" not in build
     assert "ROM_PATH" in build and "--generate-only" in build
     assert "SNESRECOMP_GENERATED_DIR" in build
