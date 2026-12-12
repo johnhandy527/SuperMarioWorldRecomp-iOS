@@ -612,9 +612,11 @@ static int16_t g_smwAudioScratch[8192 * 2];
   } else {
     [menu addAction:[UIAlertAction actionWithTitle:(snapshot.local_ready ? @"Set Not Ready" : @"Ready")
         style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
-      (void)smw_ios_lobby_set_ready(!snapshot.local_ready);
+      int rc = smw_ios_lobby_set_ready(!snapshot.local_ready);
+      if (rc != 0)
+        [self setStatus:[NSString stringWithUTF8String:smw_ios_lobby_last_error()]];
       [self pumpOnlineLobby];
-      [self showOnlinePlay];
+      dispatch_async(dispatch_get_main_queue(), ^{ [self showOnlinePlay]; });
     }]];
     if (snapshot.is_host) {
       [menu addAction:[UIAlertAction actionWithTitle:@"Start Match"
