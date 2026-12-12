@@ -102,6 +102,10 @@ def main() -> None:
     assert "snes_lobby_request_start" in lobby
     assert "snes_lobby_try_fill_launch" in lobby
     assert "snes_netplay_start(&cfg)" in lobby
+    assert "snes_netplay_peer_disconnected(10000)" in lobby
+    assert "snes_netplay_return_to_lobby_requested()" in lobby
+    assert "snes_netplay_clear_return_to_lobby()" in lobby
+    assert "room is retained" in lobby
     assert "smw_ios_lobby_pump" in app
     assert "Browse Rooms" in app
     assert "Host a Room" in app
