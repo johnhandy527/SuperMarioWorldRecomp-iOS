@@ -22,7 +22,7 @@ static BOOL SMWCreatePipeline(void) {
      @"  VOut o; o.position=float4(p[id],0,1); o.uv=t[id]; return o; }\n"
      @"fragment float4 smw_fragment(VOut in [[stage_in]], texture2d<float> tex [[texture(0)]]) {\n"
      @"  constexpr sampler s(coord::normalized, address::clamp_to_edge, filter::nearest);\n"
-     @"  return tex.sample(s,in.uv); }\n";
+     @"  float4 color = tex.sample(s,in.uv); return float4(color.rgb,1.0); }\n";
   id<MTLLibrary> library = [s_device newLibraryWithSource:source options:nil error:&error];
   if (!library) return NO;
   MTLRenderPipelineDescriptor *descriptor = [MTLRenderPipelineDescriptor new];
