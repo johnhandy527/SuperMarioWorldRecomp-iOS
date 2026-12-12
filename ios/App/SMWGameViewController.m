@@ -44,6 +44,7 @@ enum {
 @property(nonatomic, strong) NSMutableArray<GCController *> *connectedControllers;
 @property(nonatomic, strong) SMWAudioOutput *audioOutput;
 @property(nonatomic) BOOL hostStarted;
+@property(nonatomic) BOOL saveFlushFailed;
 - (void)showOnlineMenu;
 - (void)promptLobbyConnect;
 - (void)promptHostRoom;
@@ -377,6 +378,8 @@ static void SMWUIKitFrameCallback(void *context, const uint8_t *pixels,
         name:UIApplicationWillResignActiveNotification object:nil];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(appDidBecomeActive)
         name:UIApplicationDidBecomeActiveNotification object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(appWillTerminate)
+        name:UIApplicationWillTerminateNotification object:nil];
 }
 
 - (UIStackView *)makeControlsForPlayer:(int)player {
@@ -577,19 +580,38 @@ static void SMWUIKitFrameCallback(void *context, const uint8_t *pixels,
 
 - (void)appWillResignActive {
     [self.audioOutput stop];
-    if (self.hostStarted) snesrecomp_ios_host_set_active(&self->_host, 0);
+    if (self.hostStarted) {
+        snesrecomp_ios_host_set_active(&self->_host, 0);
+        self.saveFlushFailed = !smw_ios_game_flush_sram();
+        if (self.saveFlushFailed)
+            self.statusLabel.text = @"SRAM save is pending. The app will retry when it becomes active.";
+    }
     /* Avoid waking the app at 60 Hz while iPadOS has it backgrounded. */
     self.displayLink.paused = YES;
 }
 
 - (void)appDidBecomeActive {
     if (self.hostStarted) {
+        if (self.saveFlushFailed) {
+            self.saveFlushFailed = !smw_ios_game_flush_sram();
+            if (self.saveFlushFailed)
+                self.statusLabel.text = @"SRAM save retry failed. Keep the app open and check available storage.";
+        }
         snesrecomp_ios_host_set_active(&self->_host, 1);
         NSError *audioError = nil;
         if (![self.audioOutput start:&audioError])
             self.statusLabel.text = [NSString stringWithFormat:@"Game running, audio resume failed: %@", audioError.localizedDescription ?: @"unknown audio error"];
     }
     self.displayLink.paused = NO;
+}
+
+- (void)appWillTerminate {
+    if (self.hostStarted) {
+        snesrecomp_ios_host_set_active(&self->_host, 0);
+        self.saveFlushFailed = !smw_ios_game_flush_sram();
+        if (self.saveFlushFailed)
+            NSLog(@"[SMW iOS] SRAM flush failed during termination; pending image remains queued.");
+    }
 }
 
 - (void)dealloc {
