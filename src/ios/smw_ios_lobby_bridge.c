@@ -189,11 +189,18 @@ void smw_ios_lobby_pump(void) {
     memset(&launch, 0, sizeof(launch));
     if (!snes_lobby_try_fill_launch(&launch)) return;
 
+    if (launch.player_count != 2) {
+        snes_lobby_clear_launch_pending();
+        (void)snes_lobby_set_ready(0);
+        set_status("This iPad build supports exactly two player seats. Choose a two-seat room.");
+        return;
+    }
+
     SnesNetplayConfig cfg;
     snes_netplay_config_defaults(&cfg);
     cfg.enabled = 1;
     cfg.local_slot = launch.local_slot;
-    cfg.slot_count = launch.player_count >= 2 ? launch.player_count : 2;
+    cfg.slot_count = 2;
     cfg.input_player = -1;
     cfg.session_id = launch.session_id;
     snprintf(cfg.bind_hostport, sizeof(cfg.bind_hostport), "%s", launch.bind_hostport);
