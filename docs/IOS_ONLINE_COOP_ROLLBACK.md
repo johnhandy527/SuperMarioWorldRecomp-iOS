@@ -163,6 +163,21 @@ The project intentionally has no macOS or Xcode build, archive, signing, or IPA 
    integration.
 6. Keep native iPadOS source separate from portable Linux validation; never describe portable CI as a native app build.
 
+## Six-gate separate-process networking verification
+
+The required portable acceptance run is `python tools/test_net_impairment.py`. Its two-seat scenarios launch two independent child processes. Each process creates its own `RNetSession`, performs the framework LAN UDP session handshake, publishes its own seat-specific input samples, and runs the rollback driver against the peer. The test compares the peers' deterministic per-tick timelines and requires confirmed network progress and rollback resimulation. Delayed/jittered datagrams exercise late and reordered input correction. The workflow uploads the console summaries and per-process driver logs as `smw-netplay-process-validation`.
+
+The six gates are:
+
+1. **Real session establishment:** both independent peers must enter `RUNNING`; the test does not use the mocked UIKit lobby bridge.
+2. **Bidirectional UDP exchange:** both peers publish seat-specific inputs, confirm network progress, and converge on the same per-tick state timeline.
+3. **Delayed/reordered inputs:** `mixed-rtt60` and `incremental-rtt200` inject latency and jitter into real loopback UDP datagrams.
+4. **Rollback/resynchronization:** both peers must report nonzero resimulation; packet-loss, hold/resume, vanished-seat and state-replay tests cover recovery paths.
+5. **Deterministic state agreement:** the two-process driver compares each peer's per-tick deterministic digest timeline and fails on the first mismatch.
+6. **Evidence:** CI retains the scenario console output and each process's own log files as a downloadable workflow artifact.
+
+**Scope boundary:** this is the real shared RNet LAN/UDP transport and rollback driver running against a deterministic fixture engine. It is not a test of the iOS Network.framework TCP wrapper, UIKit lifecycle, or the generated ROM-backed SMW engine. Those remain separate platform/game integration checks and must not be claimed as proven by this portable harness.
+
 ## Multiplayer verification policy
 
 A live two-device/two-iPad session is explicitly **not an acceptance gate**. Validate multiplayer with Host and Join running as separate operating-system processes on the same machine. The regression must exercise real Host/Join session setup and real UDP in both directions, not mocked bridge calls; inject delayed and reordered inputs; verify rollback/resynchronization; and compare deterministic state hashes after recovery. Preserve logs and test output as evidence.
