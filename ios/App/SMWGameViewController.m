@@ -574,9 +574,10 @@ static int16_t g_smwAudioScratch[8192 * 2];
 
 - (void)showOnlinePlay {
   SmwIOSLobbySnapshot snapshot;
+  smw_ios_lobby_pump();
   smw_ios_lobby_snapshot(&snapshot);
   UIAlertController *menu = [UIAlertController alertControllerWithTitle:@"Online Multiplayer"
-      message:snapshot.connected ? (snapshot.in_lobby ? @"Room connected. Both players must be ready before the host starts." : @"Connected to the game lobby.") : @"Connect to the shared online lobby to host or join a co-op room."
+      message:!snapshot.connected ? @"Connect to the shared online lobby to host or join a co-op room." : (!snapshot.server_ready ? @"The lobby server is finishing its connection handshake. Wait a moment, then check again." : (snapshot.in_lobby ? @"Room connected. Both players must be ready before the host starts." : @"Connected to the game lobby."))
       preferredStyle:UIAlertControllerStyleAlert];
 
   if (!snapshot.connected) {
@@ -589,6 +590,12 @@ static int16_t g_smwAudioScratch[8192 * 2];
       } else {
         [self setStatus:@"Could not connect to the online lobby."];
       }
+    }]];
+  } else if (!snapshot.server_ready) {
+    [menu addAction:[UIAlertAction actionWithTitle:@"Check Again"
+        style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(400 * NSEC_PER_MSEC)),
+                     dispatch_get_main_queue(), ^{ [self showOnlinePlay]; });
     }]];
   } else if (!snapshot.in_lobby) {
     [menu addAction:[UIAlertAction actionWithTitle:@"Host Room"
