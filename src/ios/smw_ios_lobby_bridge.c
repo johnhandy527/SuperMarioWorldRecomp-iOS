@@ -53,7 +53,7 @@ void smw_ios_lobby_pump(void)
         return;
     }
 
-    if (snes_netplay_peer_disconnected(3000u)) {
+    if (snes_netplay_is_running() && snes_netplay_peer_disconnected(3000u)) {
         lobby_error("The other player disconnected. The session stopped and the room is ready for another match.");
         snes_netplay_shutdown();
         (void)snes_lobby_set_ready(0);
@@ -76,7 +76,8 @@ int smw_ios_lobby_refresh(void)
         lobby_error("Connect to the online lobby first.");
         return -1;
     }
-    return snes_lobby_request_list();
+    snes_lobby_request_list();
+    return 0;
 }
 
 int smw_ios_lobby_room_count(void)
