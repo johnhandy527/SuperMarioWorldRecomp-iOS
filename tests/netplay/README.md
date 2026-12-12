@@ -73,6 +73,27 @@ Each line is one JSON object. Required events:
 The validator compares matching **confirmed** frame digests only. Predicted
 frames can differ transiently while peers await late inputs.
 
+## Corrected saved-replay sample comparison
+
+The replay format stores the actual packed two-player inputs in ordered
+`I <frame> <packed-input> ...` records. After a rollback-corrected run, export
+its saved `.replay` file and compare it with a clean reference run driven by
+the same final input sequence. This checks the saved samples themselves, not
+only a timer or final state digest:
+
+```sh
+python3 tests/netplay/compare_replay_samples.py \
+  artifacts/clean-reference.replay artifacts/rollback-corrected.replay
+```
+
+The checker validates replay identity and exact ordered sample payloads,
+including settings appended to each input record. A missing or changed sample
+fails. Its portable unit test is:
+
+```sh
+python3 tests/netplay/test_replay_samples.py
+```
+
 ## Run the validator
 
 ```sh
