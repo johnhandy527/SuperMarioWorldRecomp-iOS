@@ -173,6 +173,10 @@ static void test_host_join_ready_and_start(void) {
     assert(strcmp(last_guest_bind, "0.0.0.0:7778") == 0);
     assert(smw_ios_lobby_set_ready(1) == -1); /* not seated yet */
     in_room = 1; host = 1; all_ready = 1;
+    game_ready = 0;
+    assert(smw_ios_lobby_set_ready(1) == -1);
+    assert(smw_ios_lobby_start() == -1);
+    game_ready = 1;
     assert(smw_ios_lobby_set_ready(1) == 0 && last_ready_value == 1);
     assert(smw_ios_lobby_start() == 0);
     assert(start_caps.valid && start_caps.rollback == 1);
