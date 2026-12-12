@@ -13,6 +13,7 @@
 #include "mods/coop/coop_storage.h"
 #include "runner_input.h"
 #include "snes_netplay.h"
+#include "ios/smw_ios_netplay_config.h"
 #include "rom_identity.h"
 #include "snesrecomp_rom_identity.h"
 #include "snes/ppu.h"
@@ -255,34 +256,13 @@ int smw_ios_game_start_direct_ip_netplay(int is_host, const char *peer_host,
                                                uint16_t tcp_port, uint32_t session_id) {
 #if defined(SNESRECOMP_NET)
   SnesNetplayConfig config;
-  unsigned udp_port = (unsigned)tcp_port + 1u;
-  if (!g_smw_ios_context.started || !g_smw_ios_context.rollback_callback_bound ||
-      tcp_port == 0 || udp_port > 65535u || session_id == 0 ||
-      (!is_host && (!peer_host || !peer_host[0])))
+  if (!g_smw_ios_context.started || !g_smw_ios_context.rollback_callback_bound)
     return -1;
   if (snes_netplay_active())
     return 0;
-
-  snes_netplay_config_defaults(&config);
-  config.enabled = 1;
-  config.local_slot = is_host ? 0 : 1;
-  config.slot_count = 2;
-  config.input_player = 0;
-  config.input_delay = 2;
-  config.rollback = 1;
-  config.transport = 2; /* Force the framework's direct LAN UDP transport. */
-  config.session_id = session_id;
-  if (is_host) {
-    /* Host learns the guest's UDP endpoint from the first valid RNet packet. */
-    snprintf(config.bind_hostport, sizeof(config.bind_hostport), "0.0.0.0:%u", udp_port);
-    config.peer_hostport[0] = '\0';
-  } else {
-    /* Guest binds an ephemeral local UDP port and dials the host's paired UDP port. */
-    snprintf(config.bind_hostport, sizeof(config.bind_hostport), ":0");
-    if (snprintf(config.peer_hostport, sizeof(config.peer_hostport), "%s:%u",
-                 peer_host, udp_port) >= (int)sizeof(config.peer_hostport))
-      return -1;
-  }
+  if (smw_ios_netplay_configure_direct_ip(
+          &config, is_host, peer_host, tcp_port, session_id) != 0)
+    return -1;
   return snes_netplay_start(&config);
 #else
   (void)is_host; (void)peer_host; (void)tcp_port; (void)session_id;
