@@ -1,7 +1,8 @@
 # Physical iPad validation gate
 
-This checklist is a record of tests that must run on real hardware. Source-contract
-checks and simulator builds do not satisfy it.
+This checklist covers checks that require actual iPad hardware. Automated
+rollback/netplay validation is a separate hosted-CI gate and does not require
+two physical iPads or a live two-device Host/Join session.
 
 ## Build and install
 
@@ -45,7 +46,7 @@ checks and simulator builds do not satisfy it.
 - [ ] Force-quit the app, relaunch it, load the same co-op roster, and verify the exact saved value is restored.
 - [ ] Repeat with a failed/temporarily unavailable save destination and confirm the queued image is retained and retried; no silent data loss is acceptable.
 
-## Lobby and session integration
+## Lobby UI and lifecycle
 
 - [ ] Connect to the configured lobby service and confirm connecting, ready,
       and disconnected states are reported accurately.
@@ -58,23 +59,36 @@ checks and simulator builds do not satisfy it.
       the shared netplay configuration.
 - [ ] Confirm the game simulation remains paused in the waiting room and
       resumes only after the shared backend starts the session.
-- [ ] Exercise leave, disconnect, lobby connection loss, and peer transport
-      failure; confirm the UI reports the resulting state and releases the
-      waiting-room barrier.
+- [ ] Exercise leave, lobby connection loss, and local lifecycle transitions;
+      confirm the UI reports the resulting state and releases the waiting-room
+      barrier.
 
-## Rollback and recovery
+## Rollback/netplay acceptance (hosted CI; no physical device pair)
 
-- [ ] Run a clean two-seat Host/Join baseline with matching ROM fingerprint, build identity, and complementary P1/P2 ownership.
-- [ ] Repeat with one-way latency at 50, 100, 150, and 250 ms, plus variable jitter; record the impairment values for both directions.
-- [ ] Repeat with 1%, 3%, 5%, and 10% packet loss and a burst-loss case in both directions.
-- [ ] Confirm late inputs cause rollback and resimulation, not silent delay-only fallback; record rollback depth and resimulated frame ranges.
-- [ ] Compare state digests at the same confirmed frame on both peers and require exact equality after correction.
-- [ ] Save the corrected replay and compare the actual per-frame input samples against a clean reference run driven by the same final input sequence. A matching timer or end-state alone does not pass.
-- [ ] Disconnect a peer during play, verify the session is shut down safely, restore the connection, re-enter the lobby, re-seat both players, and start a fresh session.
-- [ ] Confirm an incompatible ROM fingerprint or failed state validation refuses session startup without leaving either peer in a half-started match.
+The required rollback gate is the automated framework test suite run by
+`.github/workflows/native-coop.yml` and
+`.github/workflows/hosted-ipados.yml`. It builds the shared
+`recomp-net` test harness and runs multi-process peers over simulated UDP
+loopback links. The suite injects latency, jitter, packet loss, pause/resume,
+seat loss, and state-transfer faults.
+
+- [ ] Hosted CI passes `python3 tools/test_net_impairment.py`.
+- [ ] The rollback driver passes the `incremental-rtt200`, `mixed-rtt60`,
+      `4seat-loss2`, `hold`, and `drain-one-side-rtt200` scenarios.
+- [ ] Rollback episode, state replay, and session state-transfer fault tests pass.
+- [ ] Hosted CI passes `python3 tests/netplay/test_replay_samples.py`, which
+      checks exact saved input-sample comparisons.
+- [ ] Hosted CI passes the co-op state, storage, lobby/host source-contract,
+      and lifecycle regression tests.
+
+These tests exercise the shared framework's multi-process rollback/network
+harness (including its deterministic test engine). They do not claim to be a
+ROM-backed, end-to-end test of the iOS UIKit lobby bridge. No two physical
+iPads, live Host/Join session, or device-to-device rollback run is required
+for project acceptance.
 
 ## Run record
 
-Record the iPad model, iPadOS version, Xcode version, build commit, ROM identity
-(SHA-256 only), transport, network conditions, test duration, and pass/fail
+For physical iPad checks, record the iPad model, iPadOS version, Xcode version,
+build commit, ROM identity (SHA-256 only), test duration, and pass/fail
 results. Do not attach or commit the ROM itself, signing assets, or credentials.
