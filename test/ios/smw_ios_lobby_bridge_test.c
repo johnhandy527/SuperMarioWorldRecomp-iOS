@@ -8,6 +8,8 @@
 #include "snes_netplay.h"
 
 static int configured, connected, in_room, host, ready, all_ready, launch_pending;
+static const char *last_disc_fp;
+static SnesLobbyModOfferFn installed_mod_offer;
 static int game_ready = 1, net_active, net_running, peer_lost, return_requested;
 static int request_lists, set_ready_calls, clear_launch_calls, leave_calls;
 static int connect_calls, create_calls, join_calls, start_calls, shutdown_calls;
@@ -29,6 +31,16 @@ void snes_lobby_set_game_identity(const char *game, const char *version) {
     last_game = game; last_version = version;
 }
 void snes_lobby_set_display_name(const char *name) { last_name = name; }
+void rnet_lobby_set_disc_fp(const char *fp) { last_disc_fp = fp; }
+void rnet_lobby_set_mod_offer_supplier(SnesLobbyModOfferFn fn, void *ctx) {
+    (void)ctx; installed_mod_offer = fn;
+}
+void rnet_lobby_set_mod_transfer_hooks(SnesLobbyModExportFn export_fn,
+                                       SnesLobbyModFreeFn free_fn,
+                                       SnesLobbyModInstallFn install_fn,
+                                       void *ctx) {
+    (void)export_fn; (void)free_fn; (void)install_fn; (void)ctx;
+}
 int snes_lobby_connect(const char *url) { connect_calls++; last_url = url; return 0; }
 int snes_lobby_create(const char *name, const char *game, const char *version,
                       const char *password, const char *bind,
@@ -103,6 +115,7 @@ static void reset(void) {
     connect_calls = create_calls = join_calls = start_calls = shutdown_calls = 0;
     net_start_result = net_start_calls = connect_wait_resets = 0;
     last_url = last_name = last_game = last_version = last_host_bind = NULL;
+    last_disc_fp = NULL; installed_mod_offer = NULL;
     last_guest_bind = last_room_name = last_password = NULL;
     last_max_slots = last_ready_value = row_count = 0;
     memset(&current_caps, 0, sizeof(current_caps));
@@ -121,6 +134,9 @@ static void test_connect_and_room_filter(void) {
     assert(strcmp(last_name, "Player One") == 0);
     assert(strcmp(last_game, "Super Mario World") == 0);
     assert(last_version && last_version[0]);
+    assert(last_disc_fp && last_disc_fp[0]);
+    assert(installed_mod_offer != NULL);
+    assert(installed_mod_offer(NULL, 0, NULL) == 0);
     connected = 1;
     snprintf(rows[0].lobby_id, sizeof(rows[0].lobby_id), "smw-room");
     snprintf(rows[0].name, sizeof(rows[0].name), "SMW Room");
