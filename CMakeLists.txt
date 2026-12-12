@@ -61,6 +61,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     # The iOS archive is a static game/runtime library consumed by the native
     # UIKit app target. Never compile the desktop process entry point into it.
     set(SMW_IOS_TITLE_SOURCES ${SMW_TITLE_SOURCES})
+    list(APPEND SMW_IOS_TITLE_SOURCES src/ios/smw_ios_lobby_bridge.c)
     list(REMOVE_ITEM SMW_IOS_TITLE_SOURCES
         src/main.c
         # These plugins are coupled to the desktop launcher / SDL dialog UI.
