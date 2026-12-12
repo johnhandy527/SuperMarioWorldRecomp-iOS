@@ -60,6 +60,14 @@ jobs:
           done
       - name: Test packet loss, latency, jitter and reconnection under rollback
         run: python tools/test_net_impairment.py
+      - name: Upload separate-process Host/Join and rollback evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smw-netplay-process-validation
+          path: artifacts/netplay/
+          if-no-files-found: warn
+          retention-days: 30
       - name: Test session recovery on loss, reordering and a vanished seat
         run: |
           cmake -S snesrecomp/lib/recomp-net -B build-net-tests \
