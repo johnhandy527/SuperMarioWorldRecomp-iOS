@@ -34,6 +34,12 @@ jobs:
           python tools/test_coop_storage_queue.py --sdl 2
           python tools/test_rom_loading_ips.py
           cc -std=c11 -Wall -Wextra -Werror -Isrc/ios test/ios/ios_input_mapping_test.c -o /tmp/ios-input-test && /tmp/ios-input-test
+          cc -std=c11 -Wall -Wextra -Werror \
+            -Isrc/ios -Isnesrecomp/runner/src -Isnesrecomp/runner/src/ios \
+            -Isnesrecomp/runner/src/netplay -Isnesrecomp/runner/src/lobby \
+            -Isnesrecomp/lib/recomp-net/include \
+            src/ios/smw_ios_lobby_bridge.c test/ios/smw_ios_lobby_bridge_test.c \
+            -o /tmp/ios-lobby-bridge-test && /tmp/ios-lobby-bridge-test
       - name: Test packet loss, latency, jitter and reconnection under rollback
         run: python tools/test_net_impairment.py
       - name: Test session recovery on loss, reordering and a vanished seat
