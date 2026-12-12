@@ -7,8 +7,20 @@
 #include "snes_lobby_client.h"
 #include "snes_netplay.h"
 #include "smw_ios_game.h"
+#include "snesrecomp_rom_identity.h"
 
 static char g_lobby_error[192];
+
+/* The iPad target ships a fixed, built-in co-op runtime rather than a user
+ * installable mod set. Announce that this build has no external mod packages
+ * instead of omitting the offer and being rejected by rooms with a mod gate. */
+static int smw_ios_empty_mod_offer(SnesLobbyModPkg *out, int max, void *ctx)
+{
+    (void)out;
+    (void)max;
+    (void)ctx;
+    return 0;
+}
 
 static void lobby_error(const char *message)
 {
@@ -29,6 +41,9 @@ int smw_ios_lobby_connect(const char *websocket_url, const char *display_name)
 {
     snes_lobby_configure();
     snes_lobby_set_game_identity("Super Mario World", SNES_GAME_VERSION);
+    snes_lobby_set_disc_fp(SNESRECOMP_ROM_EXPECTED_SHA256);
+    snes_lobby_set_mod_offer_supplier(smw_ios_empty_mod_offer, NULL);
+    snes_lobby_set_mod_transfer_hooks(NULL, NULL, NULL, NULL);
     snes_lobby_set_display_name(display_name && display_name[0]
                                     ? display_name : "iPad Player");
     lobby_error("");
