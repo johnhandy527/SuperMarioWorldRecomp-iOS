@@ -110,7 +110,7 @@ This policy changes the verification environment only. It does not remove or dis
 ## Direct IP join (first transport milestone)
 
 The native app also provides direct-IP TCP control and an adapter to the
-framework's RNet UDP and rollback facade. The network path is implemented in source but has not been built or run as a native iPadOS app. No verified online rollback session is claimed.
+framework's RNet UDP and rollback facade. The network path is implemented in source. Portable regression coverage currently exercises the shared RNet transport and deterministic fixture; it does not claim to have run the Network.framework wrapper, the ROM-backed game, or a native iPadOS app.
 
 The native app exposes a **Join Game** form with the initial host address `192.168.1.100` and port `24872`. The address and port remain editable. The client uses Apple's Network.framework TCP connection and a bounded, 10-second line-based control handshake:
 
@@ -125,12 +125,6 @@ The **Host Game** control starts a single-peer TCP listener on the configured po
 
 The TCP control connection stays open while the paired RNet UDP session carries gameplay inputs and rollback coordination. The host creates a fresh nonzero session ID during the TCP handshake, the client validates and stores it, and both peers configure RNet with that same ID. This binds UDP packets to the accepted TCP control session and prevents unrelated or stale LAN datagrams from joining a generic fixed-ID session. The UI distinguishes TCP acceptance from the later UDP-running state; only the latter confirms that the framework transport has connected.
 
-
-## Network.framework TCP regression
-
-The macOS workflow `.github/workflows/ios-networkframework.yml` compiles the actual Network.framework host and client classes, then launches Host and Join as separate processes three times. It verifies that the TCP v2 handshake returns the same nonzero session identifier to both peers. The iOS adapter passes that identifier into the RNet UDP configuration instead of using a fixed session ID.
-
-This verifies the TCP control wrapper and its session-identity handoff only. It does not prove UDP gameplay packets through the SMW adapter, ROM-backed rollback, or a native iPadOS app build/install.
 
 ## Direct-IP UDP gameplay and rollback
 
