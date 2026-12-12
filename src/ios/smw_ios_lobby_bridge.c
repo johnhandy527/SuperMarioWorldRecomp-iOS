@@ -1,7 +1,6 @@
 #include "smw_ios_lobby_bridge.h"
 
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
 #include "snes_lobby_client.h"
@@ -200,6 +199,10 @@ int smw_ios_lobby_start(void)
         if (settled && settled->valid)
             caps = *settled;
     }
+    if (!caps.rollback) {
+        lobby_error("This room is not configured for deterministic rollback.");
+        return -1;
+    }
     lobby_error("");
     return snes_lobby_request_start(&caps);
 }
@@ -243,15 +246,18 @@ int smw_ios_lobby_consume_launch(void)
     snprintf(cfg.peer_hostport, sizeof(cfg.peer_hostport), "%s", join.peer_hostport);
 
     caps = snes_lobby_match_caps();
-    if (caps && caps->valid) {
-        if (caps->input_delay >= 0 && caps->input_delay <= 20)
-            cfg.input_delay = caps->input_delay;
-        if (!getenv("SNES_NET_MODE"))
-            cfg.rollback = caps->rollback ? 1 : 0;
-        if (caps->input_prediction >= 2 && caps->input_prediction <= 32)
-            cfg.input_prediction = caps->input_prediction;
-        cfg.force_turn = caps->force_turn ? 1 : 0;
+    if (!caps || !caps->valid || !caps->rollback) {
+        lobby_error("The lobby did not negotiate a deterministic rollback session.");
+        snes_lobby_clear_launch_pending();
+        (void)snes_lobby_set_ready(0);
+        return -1;
     }
+    cfg.rollback = 1;
+    if (caps->input_delay >= 0 && caps->input_delay <= 20)
+        cfg.input_delay = caps->input_delay;
+    if (caps->input_prediction >= 2 && caps->input_prediction <= 32)
+        cfg.input_prediction = caps->input_prediction;
+    cfg.force_turn = caps->force_turn ? 1 : 0;
 
     snes_netplay_connect_wait_reset();
     rc = snes_netplay_start(&cfg);
