@@ -53,6 +53,25 @@ if(SNESRECOMP_SELECTED_EXECUTABLE STREQUAL "SuperMarioWorldCoopSNESRecomp")
     list(APPEND SMW_DEFINITIONS SMW_COOP_BUILD=1)
 endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    # An iPadOS app must contain the actual ROM-generated guest translation
+    # units. Never let the framework's setup-host dispatcher (which only
+    # offers a generate-on-device wizard) become a falsely playable app.
+    if(SNESRECOMP_SETUP_HOST)
+        message(FATAL_ERROR
+            "The iPadOS app cannot be built with SNESRECOMP_SETUP_HOST=ON. "
+            "Generate the real SMW game code from your verified ROM first.")
+    endif()
+    if(NOT SNESRECOMP_GENERATED_DIR)
+        set(_SMW_IOS_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
+    else()
+        set(_SMW_IOS_GENERATED_DIR "${SNESRECOMP_GENERATED_DIR}")
+    endif()
+    if(NOT EXISTS "${_SMW_IOS_GENERATED_DIR}/dispatch_v2.c")
+        message(FATAL_ERROR
+            "The iPadOS app requires ROM-generated code at "
+            "${_SMW_IOS_GENERATED_DIR}/dispatch_v2.c. "
+            "Run ios/build_xcode.sh with ROM_PATH set to your verified ROM.")
+    endif()
     if(NOT SMW_TARGET STREQUAL "SuperMarioWorldCoopSNESRecomp")
         message(FATAL_ERROR "The native iPad app target requires SuperMarioWorldCoopSNESRecomp")
     endif()
