@@ -8,6 +8,7 @@
 #import "Networking/SMWDirectIPClient.h"
 #import "Networking/SMWDirectIPHost.h"
 #import "smw_ios_game.h"
+#import "smw_ios_lobby_bridge.h"
 #import "SMWMetalRenderer.h"
 #include "smw_ios_input.h"
 #include "common_rtl.h"
@@ -30,6 +31,10 @@
 @property(nonatomic, strong) SMWDirectIPClient *directIPClient;
 @property(nonatomic, strong) SMWDirectIPHost *directIPHost;
 @property(nonatomic, strong) UIButton *hostGameButton;
+@property(nonatomic, strong) UIButton *onlinePlayButton;
+@property(nonatomic, strong) NSTimer *lobbyPumpTimer;
+@property(nonatomic) BOOL onlineSessionWasActive;
+@property(nonatomic) BOOL onlineSessionReadyReported;
 @property(nonatomic, strong) AVAudioEngine *audioEngine;
 @property(nonatomic, strong) AVAudioSourceNode *audioSource;
 @property(nonatomic, strong) NSMutableArray<UIButton *> *touchButtons;
@@ -220,6 +225,13 @@ static int16_t g_smwAudioScratch[8192 * 2];
   [self.hostGameButton addTarget:self action:@selector(toggleDirectIPHost) forControlEvents:UIControlEventTouchUpInside];
   [self.view addSubview:self.hostGameButton];
 
+  self.onlinePlayButton = [UIButton buttonWithType:UIButtonTypeSystem];
+  [self.onlinePlayButton setTitle:@"Online Play" forState:UIControlStateNormal];
+  self.onlinePlayButton.titleLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];
+  self.onlinePlayButton.translatesAutoresizingMaskIntoConstraints = NO;
+  [self.onlinePlayButton addTarget:self action:@selector(showOnlinePlay) forControlEvents:UIControlEventTouchUpInside];
+  [self.view addSubview:self.onlinePlayButton];
+
   __weak SMWGameViewController *weakSelf = self;
   self.directIPClient = [SMWDirectIPClient new];
   self.directIPHost = [SMWDirectIPHost new];
@@ -323,7 +335,9 @@ static int16_t g_smwAudioScratch[8192 * 2];
     [self.hostGameButton.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor constant:70],
     [self.hostGameButton.centerYAnchor constraintEqualToAnchor:self.joinGameButton.centerYAnchor],
     [self.openRomButton.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
-    [self.openRomButton.topAnchor constraintEqualToAnchor:self.joinGameButton.bottomAnchor constant:12]
+    [self.openRomButton.topAnchor constraintEqualToAnchor:self.joinGameButton.bottomAnchor constant:12],
+    [self.onlinePlayButton.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+    [self.onlinePlayButton.topAnchor constraintEqualToAnchor:self.openRomButton.bottomAnchor constant:8]
   ]];
 
   [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(controllerDidConnect:)
@@ -515,6 +529,186 @@ static int16_t g_smwAudioScratch[8192 * 2];
   [self presentViewController:alert animated:YES completion:nil];
 }
 
+- (void)startLobbyPump {
+  if (self.lobbyPumpTimer) return;
+  self.lobbyPumpTimer = [NSTimer scheduledTimerWithTimeInterval:0.05
+      target:self selector:@selector(pumpOnlineLobby) userInfo:nil repeats:YES];
+}
+
+- (void)pumpOnlineLobby {
+  smw_ios_lobby_pump();
+  if (self.hostStarted && smw_ios_game_netplay_ready()) {
+    int started = smw_ios_lobby_consume_launch();
+    if (started > 0) {
+      self.onlineSessionWasActive = YES;
+      self.onlineSessionReadyReported = NO;
+      self.statusLabel.text = @"Lobby launch received. Starting the shared rollback session…";
+      self.statusLabel.hidden = NO;
+    } else if (started < 0) {
+      self.statusLabel.text = [NSString stringWithUTF8String:smw_ios_lobby_last_error()];
+      self.statusLabel.hidden = NO;
+    }
+  }
+  SmwIOSLobbySnapshot snapshot;
+  if (smw_ios_lobby_snapshot(&snapshot) != 0) return;
+  if (snapshot.netplay_active && !self.onlineSessionReadyReported) {
+    self.onlineSessionReadyReported = YES;
+    self.onlineSessionWasActive = YES;
+    self.statusLabel.text = snapshot.rollback_active
+        ? @"Online multiplayer connected. Deterministic rollback is active."
+        : @"Online multiplayer connected, but rollback is not active.";
+    self.statusLabel.hidden = NO;
+  } else if (!snapshot.netplay_active && self.onlineSessionWasActive) {
+    self.onlineSessionWasActive = NO;
+    self.onlineSessionReadyReported = NO;
+    NSString *message = snapshot.error[0]
+        ? [NSString stringWithUTF8String:snapshot.error]
+        : @"The online session ended. You are back in the lobby.";
+    self.statusLabel.text = message;
+    self.statusLabel.hidden = NO;
+  } else if (snapshot.error[0]) {
+    self.statusLabel.text = [NSString stringWithUTF8String:snapshot.error];
+    self.statusLabel.hidden = NO;
+  }
+}
+
+- (void)showOnlinePlay {
+  SmwIOSLobbySnapshot snapshot;
+  smw_ios_lobby_snapshot(&snapshot);
+  UIAlertController *menu = [UIAlertController alertControllerWithTitle:@"Online Multiplayer"
+      message:snapshot.connected ? (snapshot.in_lobby ? @"Room connected. Both players must be ready before the host starts." : @"Connected to the game lobby.") : @"Connect to the shared online lobby to host or join a co-op room."
+      preferredStyle:UIAlertControllerStyleAlert];
+
+  if (!snapshot.connected) {
+    [menu addAction:[UIAlertAction actionWithTitle:@"Connect"
+        style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+      int rc = smw_ios_lobby_connect(NULL, "iPad Player");
+      if (rc == 0) {
+        [self startLobbyPump];
+        [self setStatus:@"Connecting to the online lobby…"];
+      } else {
+        [self setStatus:@"Could not connect to the online lobby."];
+      }
+    }]];
+  } else if (!snapshot.in_lobby) {
+    [menu addAction:[UIAlertAction actionWithTitle:@"Host Room"
+        style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+      [self promptHostOnlineRoom];
+    }]];
+    [menu addAction:[UIAlertAction actionWithTitle:@"Browse Rooms"
+        style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+      (void)smw_ios_lobby_refresh();
+      [self startLobbyPump];
+      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(800 * NSEC_PER_MSEC)),
+                     dispatch_get_main_queue(), ^{ [self showOnlineRoomList]; });
+    }]];
+  } else {
+    [menu addAction:[UIAlertAction actionWithTitle:(snapshot.local_ready ? @"Set Not Ready" : @"Ready")
+        style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+      (void)smw_ios_lobby_set_ready(!snapshot.local_ready);
+      [self pumpOnlineLobby];
+      [self showOnlinePlay];
+    }]];
+    if (snapshot.is_host) {
+      [menu addAction:[UIAlertAction actionWithTitle:@"Start Match"
+          style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+        int rc = smw_ios_lobby_start();
+        [self setStatus:(rc == 0 ? @"Start requested. Waiting for the online session…" :
+                         [NSString stringWithUTF8String:smw_ios_lobby_last_error()])];
+      }]];
+    }
+    [menu addAction:[UIAlertAction actionWithTitle:@"Leave Room"
+        style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *action) {
+      (void)smw_ios_lobby_leave();
+      [self setStatus:@"You left the online room."];
+    }]];
+  }
+
+  if (snapshot.connected) {
+    [menu addAction:[UIAlertAction actionWithTitle:@"Disconnect"
+        style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *action) {
+      [self.lobbyPumpTimer invalidate];
+      self.lobbyPumpTimer = nil;
+      smw_ios_lobby_disconnect();
+      [self setStatus:@"Disconnected from the online lobby."];
+    }]];
+  }
+  [menu addAction:[UIAlertAction actionWithTitle:@"Close" style:UIAlertActionStyleCancel handler:nil]];
+  [self presentViewController:menu animated:YES completion:nil];
+}
+
+- (void)promptHostOnlineRoom {
+  UIAlertController *prompt = [UIAlertController alertControllerWithTitle:@"Host Co-op Room"
+      message:@"Choose a room name. A password is optional." preferredStyle:UIAlertControllerStyleAlert];
+  [prompt addTextFieldWithConfigurationHandler:^(UITextField *field) {
+    field.placeholder = @"Room name";
+    field.text = @"SMW Co-op";
+  }];
+  [prompt addTextFieldWithConfigurationHandler:^(UITextField *field) {
+    field.placeholder = @"Password (optional)";
+    field.secureTextEntry = YES;
+  }];
+  [prompt addAction:[UIAlertAction actionWithTitle:@"Create"
+      style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+    int rc = smw_ios_lobby_host(prompt.textFields[0].text.UTF8String,
+                                prompt.textFields[1].text.UTF8String);
+    [self setStatus:(rc == 0 ? @"Room created. Waiting for another player to join and ready up." :
+                     [NSString stringWithUTF8String:smw_ios_lobby_last_error()])];
+    [self startLobbyPump];
+  }]];
+  [prompt addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+  [self presentViewController:prompt animated:YES completion:nil];
+}
+
+- (void)showOnlineRoomList {
+  int count = smw_ios_lobby_room_count();
+  UIAlertController *list = [UIAlertController alertControllerWithTitle:@"Available SMW Rooms"
+      message:(count ? @"Choose a room to join." : @"No Super Mario World rooms are listed yet. Refresh and try again.")
+      preferredStyle:UIAlertControllerStyleAlert];
+  for (int i = 0; i < count; ++i) {
+    SmwIOSLobbyRoom room;
+    if (!smw_ios_lobby_room_get(i, &room)) continue;
+    NSString *title = [NSString stringWithFormat:@"%@ (%d/%d)%@",
+        [NSString stringWithUTF8String:room.name], room.player_count, room.max_slots,
+        room.has_password ? @" (Password)" : @""];
+    NSString *lobbyID = [NSString stringWithUTF8String:room.lobby_id];
+    BOOL needsPassword = room.has_password;
+    [list addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault
+        handler:^(__unused UIAlertAction *action) {
+      if (needsPassword) {
+        UIAlertController *password = [UIAlertController alertControllerWithTitle:@"Room Password"
+            message:@"Enter the room password." preferredStyle:UIAlertControllerStyleAlert];
+        [password addTextFieldWithConfigurationHandler:^(UITextField *field) {
+          field.placeholder = @"Password";
+          field.secureTextEntry = YES;
+        }];
+        [password addAction:[UIAlertAction actionWithTitle:@"Join" style:UIAlertActionStyleDefault
+            handler:^(__unused UIAlertAction *joinAction) {
+          int rc = smw_ios_lobby_join(lobbyID.UTF8String, password.textFields.firstObject.text.UTF8String);
+          [self setStatus:(rc == 0 ? @"Joining room…" :
+                           [NSString stringWithUTF8String:smw_ios_lobby_last_error()])];
+          [self startLobbyPump];
+        }]];
+        [password addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+        [self presentViewController:password animated:YES completion:nil];
+      } else {
+        int rc = smw_ios_lobby_join(lobbyID.UTF8String, "");
+        [self setStatus:(rc == 0 ? @"Joining room…" :
+                         [NSString stringWithUTF8String:smw_ios_lobby_last_error()])];
+        [self startLobbyPump];
+      }
+    }]];
+  }
+  [list addAction:[UIAlertAction actionWithTitle:@"Refresh" style:UIAlertActionStyleDefault
+      handler:^(__unused UIAlertAction *action) {
+    (void)smw_ios_lobby_refresh();
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(800 * NSEC_PER_MSEC)),
+                   dispatch_get_main_queue(), ^{ [self showOnlineRoomList]; });
+  }]];
+  [list addAction:[UIAlertAction actionWithTitle:@"Close" style:UIAlertActionStyleCancel handler:nil]];
+  [self presentViewController:list animated:YES completion:nil];
+}
+
 - (void)toggleDirectIPHost {
   [self.hostAddressField resignFirstResponder];
   [self.hostPortField resignFirstResponder];
@@ -614,6 +808,9 @@ static int16_t g_smwAudioScratch[8192 * 2];
 
 - (void)displayFrame:(CADisplayLink *)link {
   (void)link;
+  smw_ios_lobby_pump();
+  if (self.hostStarted && smw_ios_game_netplay_ready())
+    (void)smw_ios_lobby_consume_launch();
   if (self.hostStarted && !snesrecomp_ios_host_iterate(&_host)) {
     [self.displayLink invalidate];
     self.displayLink = nil;
@@ -776,6 +973,8 @@ static int16_t g_smwAudioScratch[8192 * 2];
 }
 
 - (void)dealloc {
+  [self.lobbyPumpTimer invalidate];
+  smw_ios_lobby_disconnect();
   smw_ios_game_stop_direct_ip_netplay();
   [self.directIPClient disconnect];
   [self.directIPHost stop];
