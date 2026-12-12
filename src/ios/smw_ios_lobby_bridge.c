@@ -156,9 +156,28 @@ void smw_ios_lobby_pump(void) {
     g_connection_ready = ready;
     if (!snes_lobby_connected()) return;
     if (g_session_started) {
-        if (snes_netplay_ice_failed()) {
-            set_status("Peer transport failed. Leave the room and retry the connection.");
-        } else if (snes_netplay_is_running() && !g_transport_running) {
+        int return_requested = snes_netplay_return_to_lobby_requested();
+        int peer_timed_out = snes_netplay_peer_disconnected(10000);
+        int transport_failed = snes_netplay_ice_failed();
+        if (return_requested || peer_timed_out || transport_failed) {
+            const char *refusal = return_requested ? snes_netplay_refusal() : NULL;
+            if (peer_timed_out)
+                snes_netplay_log_peer_disconnect(10000);
+            snes_netplay_shutdown();
+            g_session_started = 0;
+            g_launch_attempted = 0;
+            g_transport_running = 0;
+            snes_netplay_clear_return_to_lobby();
+            snes_lobby_clear_launch_pending();
+            if (snes_lobby_in_lobby())
+                (void)snes_lobby_set_ready(0);
+            if (refusal && refusal[0])
+                set_status("Match returned to the room after a compatibility/state refusal. Check both builds and ROMs, then ready up again.");
+            else
+                set_status("Peer disconnected or transport failed. The room is retained; both players can ready up and start a fresh match.");
+            return;
+        }
+        if (snes_netplay_is_running() && !g_transport_running) {
             g_transport_running = 1;
             set_status("Peer transport connected. Online match is running.");
         }
