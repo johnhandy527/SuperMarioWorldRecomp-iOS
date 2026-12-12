@@ -184,6 +184,11 @@ static void test_host_join_ready_and_start(void) {
     assert(smw_ios_lobby_set_ready(1) == -1);
     assert(smw_ios_lobby_start() == -1);
     game_ready = 1;
+    assert(smw_ios_lobby_start() == -1); /* both seats are not ready */
+    all_ready = 1;
+    host = 0;
+    assert(smw_ios_lobby_start() == -1); /* guests cannot issue host start */
+    host = 1;
     assert(smw_ios_lobby_set_ready(1) == 0 && last_ready_value == 1);
     assert(smw_ios_lobby_start() == 0);
     assert(start_caps.valid && start_caps.rollback == 1);
@@ -219,6 +224,14 @@ static void test_launch_maps_ice_and_rollback_settings(void) {
     assert(lobby_disconnect_calls == 1);
 }
 
+static void test_leave_stops_netplay_and_clears_readiness(void) {
+    reset(); connected = in_room = ready = net_active = net_running = 1;
+    assert(smw_ios_lobby_leave() == 0);
+    assert(shutdown_calls == 1 && !net_active && !net_running);
+    assert(set_ready_calls == 1 && last_ready_value == 0);
+    assert(leave_calls == 1 && !in_room);
+}
+
 static void test_launch_failure_and_refusal_return_to_room(void) {
     reset(); connected = in_room = 1; launch_pending = 1;
     launch_info.local_slot = 0; launch_info.player_count = 2; launch_info.session_id = 5;
@@ -247,6 +260,7 @@ int main(void) {
     test_connect_and_room_filter();
     test_host_join_ready_and_start();
     test_launch_maps_ice_and_rollback_settings();
+    test_leave_stops_netplay_and_clears_readiness();
     test_launch_failure_and_refusal_return_to_room();
     puts("SMW iOS lobby bridge: ok");
     return 0;
