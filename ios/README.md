@@ -44,7 +44,7 @@ generation receipt to verify the ROM/recipe inputs and reuse or regenerate
 the real AOT game code with the co-op image overlay. Without `ROM_PATH`, it
 requires an existing `build-ios/generated/dispatch_v2.c`. The ROM remains
 local; it is not committed or copied into the app bundle. The script
-requires Xcode 27, generates
+uses the Xcode version installed on the Mac, generates
 `build-ios/SuperMarioWorldCoopIPad.xcodeproj`, and builds the iOS app target.
 Open that project in Xcode, select the connected iPad, choose your Apple
 Personal Team under Signing & Capabilities, and run the
@@ -81,8 +81,7 @@ readiness, launch payloads, and session startup to the shared lobby and
 netplay/rollback backend; UIKit does not implement a separate wire protocol.
 The game loop is held while the local player is seated in a waiting room.
 
-These are source integrations, not verified device behavior. No Xcode 27
-iOS-SDK build, signed IPA, iPad installation, ROM-backed device boot, native
+These are source integrations, not verified device behavior. No iOS-SDK build, signed IPA, iPad installation, ROM-backed device boot, native
 audio/controller runtime check, or live lobby connection has been completed
 in this environment. Source-contract checks do not prove Objective-C/C
 compilation or runtime behavior. Keep PR #2 and the framework shared-startup
