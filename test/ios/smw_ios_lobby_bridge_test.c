@@ -184,6 +184,7 @@ static void test_host_join_ready_and_start(void) {
     assert(smw_ios_lobby_set_ready(1) == -1);
     assert(smw_ios_lobby_start() == -1);
     game_ready = 1;
+    all_ready = 0;
     assert(smw_ios_lobby_start() == -1); /* both seats are not ready */
     all_ready = 1;
     host = 0;
