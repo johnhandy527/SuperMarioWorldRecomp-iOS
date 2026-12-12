@@ -1,7 +1,12 @@
 # iPadOS online co-op and rollback integration
 
-Status: **integration plan / scaffold**. This document does not claim that an
-iOS host, iOS project, or device build exists yet.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:040546d44ac79522cf0a2d81dd5cb5ab82cf0f802dda33ab5036412f026666ae -->
+
+Status: **integration plan**. The iOS project contains a diagnostic UIKit host, not a playable game. A device build has not been verified.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## Repository findings
 
@@ -116,7 +121,15 @@ cmake --build build-net-tests --target session_state_test state_replay_test
 
 `session_state_test` drops and reorders `STATE_` datagrams, loses chunks and
 acks, and vanishes a seat until the host drops it from a transfer.
-`state_replay_test` covers the `hard_resync` epoch reset. The gate passes when:
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:46949ef7a81e58519403ee7bbd66f9f2c857c917a0a62a196e107e163ed29e63 -->
+
+`state_replay_test` checks that stale transfer messages remain rejected after
+`hard_resync`. It does not establish tick and input agreement after that reset;
+that still needs a separate integration test. The gate passes when:
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 - the host drops the vanished seat and the transfer completes;
 - the hard resync resets the simulation tick and both peers agree on the
@@ -180,7 +193,10 @@ TestFlight or App Store distribution.
 
 ## Acceptance boundary
 
-This scaffold is documentation and signing configuration only. It is not an
-iOS application target, does not add an IPA, and does not claim online play or
-rollback has been tested. The next source-code milestone is the iOS host target
-and a rollback snapshot round-trip test for the existing native co-op sidecar.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:1fee181a7ba7ed870fa293324521ee55c1e0918754342501a0253fc22dc2dd1e -->
+
+The diagnostic iOS app target does not run the game, produce a verified IPA, or demonstrate online play or rollback. The next milestones are game runtime integration and a rollback snapshot round-trip test for the native co-op sidecar.
+
+<!-- /coderabbit-ai-generated:v1 -->

@@ -1,0 +1,61 @@
+name: iOS host build
+
+on:
+  push:
+    paths:
+      - 'ios/**'
+      - 'src/host_spike/**'
+      - 'src/mods/coop/**'
+      - 'src/smw_video.c'
+      - 'src/smw_renderer.h'
+      - 'snesrecomp'
+      - 'tools/test_ios_host.py'
+      - '.github/workflows/ios-host.yml'
+  pull_request:
+    paths:
+      - 'ios/**'
+      - 'src/host_spike/**'
+      - 'src/mods/coop/**'
+      - 'src/smw_video.c'
+      - 'src/smw_renderer.h'
+      - 'snesrecomp'
+      - 'tools/test_ios_host.py'
+      - '.github/workflows/ios-host.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  simulator:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Initialize framework
+        run: git submodule update --init snesrecomp
+      - name: Test portable components
+        run: python3 tools/test_ios_host.py
+      - name: Build unsigned simulator app
+        run: |
+          xcodebuild -project ios/SMWHost.xcodeproj -target SMWHost \
+            -configuration Debug -sdk iphonesimulator \
+            CODE_SIGNING_ALLOWED=NO "SYMROOT=$RUNNER_TEMP/smw-build" build
+      - name: Launch on iPhone simulator
+        run: |
+          xcrun simctl list devices available --json > "$RUNNER_TEMP/simulators.json"
+          simulator=$(python3 - "$RUNNER_TEMP/simulators.json" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding='utf-8') as f:
+              devices = json.load(f)['devices']
+          phones = [device for runtime, entries in devices.items() if '.iOS-' in runtime
+                    for device in entries if device['name'].startswith('iPhone')]
+          if not phones:
+              raise SystemExit('No available iPhone simulator')
+          print(phones[0]['udid'])
+          PY
+          )
+          if ! xcrun simctl list devices booted | grep -F "$simulator" > /dev/null; then
+            xcrun simctl boot "$simulator"
+          fi
+          xcrun simctl bootstatus "$simulator" -b
+          xcrun simctl install "$simulator" "$RUNNER_TEMP/smw-build/Debug-iphonesimulator/SMWHost.app"
+          xcrun simctl launch "$simulator" com.example.smwrecomp.ios

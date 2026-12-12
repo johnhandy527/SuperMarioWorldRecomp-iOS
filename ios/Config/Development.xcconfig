@@ -1,11 +1,9 @@
 // Shared settings for the iOS/iPadOS development app target.
-// Attach this file as the target's Base Configuration in Xcode once the
-// native iOS app target exists. No Apple Team ID or credentials belong here.
+// Used by both host configurations. No Apple Team ID or credentials belong here.
 
 SDKROOT = iphoneos
 SUPPORTED_PLATFORMS = iphoneos iphonesimulator
 TARGETED_DEVICE_FAMILY = 1,2
-ARCHS = arm64
 SUPPORTS_MACCATALYST = NO
 
 CODE_SIGN_STYLE = Automatic
@@ -16,6 +14,6 @@ CODE_SIGNING_REQUIRED = YES
 // Replace with an identifier you control before installing on a device.
 PRODUCT_BUNDLE_IDENTIFIER = com.example.smwrecomp.ios
 
-// Deliberately omit DEVELOPMENT_TEAM and IPHONEOS_DEPLOYMENT_TARGET:
-// choose the signing team locally in Xcode and set the minimum OS only after
-// the engine/framework API availability audit.
+// Choose the signing team locally. The host deployment target is set in the
+// project; it does not establish compatibility of the game engine.
+#include? "PersonalTeam.xcconfig"

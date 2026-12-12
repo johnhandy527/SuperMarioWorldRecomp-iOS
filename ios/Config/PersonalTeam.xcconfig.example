@@ -1,9 +1,7 @@
 // Copy to PersonalTeam.xcconfig (ignored locally) and customize.
 // Never commit your real DEVELOPMENT_TEAM or account-specific signing data.
 
-// Optional local override; include Development.xcconfig as the target's
-// base configuration, then include this file after it for Personal Team use.
-#include "Development.xcconfig"
+// Development.xcconfig optionally includes this local file last.
 
 CODE_SIGN_STYLE = Automatic
 CODE_SIGN_IDENTITY = Apple Development

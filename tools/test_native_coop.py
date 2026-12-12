@@ -13,15 +13,16 @@ def main():
     compiler = 'C:/msys64/mingw64/bin/gcc.exe' if os.name == 'nt' else shutil.which('cc')
     if not compiler:
         raise SystemExit('A C11 compiler is required')
-    exe = BUILD / ('coop_session_test.exe' if os.name == 'nt' else 'coop_session_test')
-    subprocess.run([compiler, '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror',
-                    '-Isrc', 'src/mods/coop/coop_session.c',
-                    'src/mods/coop/coop_state.c', 'src/mods/coop/coop_guest.c',
-                    'src/mods/coop/coop_machine.c',
-                    'src/mods/coop/coop_terrain.c',
-                    'test/coop/session_test.c',
-                    '-o', str(exe)], cwd=ROOT, check=True)
-    subprocess.run([str(exe)], cwd=ROOT, check=True)
+    for name in ('session', 'rollback_policy'):
+        exe = BUILD / (f'coop_{name}_test.exe' if os.name == 'nt' else f'coop_{name}_test')
+        subprocess.run([compiler, '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror',
+                        '-Isrc', 'src/mods/coop/coop_session.c',
+                        'src/mods/coop/coop_state.c', 'src/mods/coop/coop_guest.c',
+                        'src/mods/coop/coop_machine.c',
+                        'src/mods/coop/coop_terrain.c',
+                        f'test/coop/{name}_test.c',
+                        '-o', str(exe)], cwd=ROOT, check=True)
+        subprocess.run([str(exe)], cwd=ROOT, check=True)
 
 if __name__ == '__main__':
     main()
