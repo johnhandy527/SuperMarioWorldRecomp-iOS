@@ -90,7 +90,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
         ios/App/main.m
         ios/App/SMWAppDelegate.m
         ios/App/SMWGameViewController.m
-        ios/App/SMWAudioOutput.m)
+        ios/App/SMWAudioOutput.m
+        ios/Renderer/SMWMetalRenderer.m)
     target_include_directories(${SMW_IOS_APP_TARGET} PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/src/ios"
         "${SNESRECOMP_ROOT}/runner/src"
@@ -102,6 +103,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
         "-framework UniformTypeIdentifiers"
         "-framework GameController"
         "-framework QuartzCore"
+        "-framework Metal"
         "-framework CoreGraphics"
         "-framework AVFoundation"
         "-framework AudioToolbox")
