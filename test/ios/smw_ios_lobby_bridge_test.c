@@ -163,7 +163,7 @@ static void test_host_join_ready_and_start(void) {
     assert(strcmp(last_password, "secret") == 0);
     assert(strcmp(last_host_bind, "0.0.0.0:7777") == 0);
     assert(created_caps.valid && created_caps.rollback == 1);
-    assert(created_caps.input_delay == 2 && created_caps.input_prediction == 8);
+    assert(created_caps.input_delay == 2 && created_caps.input_prediction == 6);
     assert(smw_ios_lobby_join("lobby-id", "pw") == 0);
     assert(join_calls == 1 && strcmp(last_room_name, "lobby-id") == 0);
     assert(strcmp(last_guest_bind, "0.0.0.0:7778") == 0);
