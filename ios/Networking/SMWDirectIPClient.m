@@ -1,7 +1,10 @@
 #import "SMWDirectIPClient.h"
 #include <string.h>
+#include <stdlib.h>
+#include <stdint.h>
+#include <ctype.h>
 
-static const char kSMWJoinHello[] = "SMWNET/1 JOIN\n";
+static const char kSMWJoinHello[] = "SMWNET/2 JOIN\n";
 
 @interface SMWDirectIPClient ()
 @property(nonatomic, strong) nw_connection_t connection;
@@ -12,6 +15,7 @@ static const char kSMWJoinHello[] = "SMWNET/1 JOIN\n";
 @property(nonatomic, getter=isConnected) BOOL connected;
 @property(nonatomic) NSUInteger generation;
 @property(nonatomic) BOOL handshakeComplete;
+@property(nonatomic) uint32_t sessionID;
 @end
 
 @implementation SMWDirectIPClient
@@ -38,6 +42,7 @@ static const char kSMWJoinHello[] = "SMWNET/1 JOIN\n";
   nw_connection_t oldConnection = self.connection;
   self.connection = nil;
   self.handshakeComplete = NO;
+  self.sessionID = 0;
   self.connected = NO;
   if (oldConnection) nw_connection_cancel(oldConnection);
 }
@@ -51,12 +56,10 @@ static const char kSMWJoinHello[] = "SMWNET/1 JOIN\n";
     NSUInteger generation = self.generation;
 
     nw_endpoint_t endpoint = nw_endpoint_create_host(host.UTF8String, port.UTF8String);
-    // iOS 26.5 SDK removed nw_parameters_allocate/create_tcp from the public
-    // headers; plain TCP is a generic parameters object with TCP options
-    // prepended onto its default protocol stack.
-    nw_parameters_t parameters = nw_parameters_create();
-    nw_protocol_stack_t stack = nw_parameters_copy_default_protocol_stack(parameters);
-    nw_protocol_stack_prepend_application_protocol(stack, nw_tcp_create_options());
+    // Plain TCP without TLS. nw_parameters_create_secure_tcp is the
+    // documented constructor and is present in the iOS 26.5 SDK.
+    nw_parameters_t parameters = nw_parameters_create_secure_tcp(
+        NW_PARAMETERS_DISABLE_PROTOCOL, NW_PARAMETERS_DEFAULT_CONFIGURATION);
     self.connection = nw_connection_create(endpoint, parameters);
     if (!self.connection) {
       [self reportConnected:NO message:@"Could not create the network connection."];
@@ -84,6 +87,7 @@ static const char kSMWJoinHello[] = "SMWNET/1 JOIN\n";
         case nw_connection_state_failed:
           if (self.handshakeComplete) {
             self.handshakeComplete = NO;
+            self.sessionID = 0;
             self.connection = nil;
             [self reportConnected:NO message:@"The host connection was lost."];
           } else {
@@ -96,6 +100,7 @@ static const char kSMWJoinHello[] = "SMWNET/1 JOIN\n";
         case nw_connection_state_cancelled:
           if (self.handshakeComplete) {
             self.handshakeComplete = NO;
+            self.sessionID = 0;
             self.connection = nil;
             [self reportConnected:NO message:@"The host closed the connection."];
           } else if (self.connection) {
@@ -146,14 +151,27 @@ static const char kSMWJoinHello[] = "SMWNET/1 JOIN\n";
         NSUInteger lineLength = (NSUInteger)(newline - buffer);
         NSString *line = [[NSString alloc] initWithBytes:buffer length:lineLength
                                                  encoding:NSUTF8StringEncoding];
-        if ([line isEqualToString:@"SMWNET/1 ACCEPT"]) {
+        NSString *acceptPrefix = @"SMWNET/2 ACCEPT ";
+        if ([line hasPrefix:acceptPrefix]) {
+          NSString *token = [line substringFromIndex:acceptPrefix.length];
+          const char *tokenBytes = token.UTF8String;
+          char *end = NULL;
+          BOOL validHex = token.length == 8 && tokenBytes != NULL;
+          for (NSUInteger i = 0; validHex && i < 8; ++i)
+            validHex = isxdigit((unsigned char)tokenBytes[i]) != 0;
+          unsigned long parsed = validHex ? strtoul(tokenBytes, &end, 16) : 0;
+          if (!validHex || !end || end != tokenBytes + 8 || parsed == 0 || parsed > UINT32_MAX) {
+            [self failWithMessage:@"Host returned an invalid UDP session identifier." generation:generation];
+            return;
+          }
+          self.sessionID = (uint32_t)parsed;
           self.handshakeComplete = YES;
-          [self reportConnected:YES message:[NSString stringWithFormat:@"Host accepted the direct connection to %@:%@. Gameplay input transport is not active yet.", self.host, self.port]];
+          [self reportConnected:YES message:[NSString stringWithFormat:@"TCP Host/Join accepted for %@:%@; paired UDP session negotiated.", self.host, self.port]];
           [self monitorAcceptedConnectionForGeneration:generation];
           return;
         }
-        if ([line hasPrefix:@"SMWNET/1 REJECT "]) {
-          NSString *reason = [line substringFromIndex:[@"SMWNET/1 REJECT " length]];
+        if ([line hasPrefix:@"SMWNET/2 REJECT "]) {
+          NSString *reason = [line substringFromIndex:[@"SMWNET/2 REJECT " length]];
           [self failWithMessage:[NSString stringWithFormat:@"Host rejected the connection: %@", reason] generation:generation];
           return;
         }
@@ -181,6 +199,7 @@ static const char kSMWJoinHello[] = "SMWNET/1 JOIN\n";
         !self.handshakeComplete) return;
     if (error || isComplete) {
       self.handshakeComplete = NO;
+      self.sessionID = 0;
       self.connection = nil;
       nw_connection_cancel(connection);
       [self reportConnected:NO message:@"The host closed the direct-IP session."];
@@ -194,6 +213,7 @@ static const char kSMWJoinHello[] = "SMWNET/1 JOIN\n";
   if (generation != self.generation || self.handshakeComplete) return;
   nw_connection_t failedConnection = self.connection;
   self.connection = nil;
+  self.sessionID = 0;
   if (failedConnection) nw_connection_cancel(failedConnection);
   [self reportConnected:NO message:message];
 }

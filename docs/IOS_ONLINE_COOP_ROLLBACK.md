@@ -1,9 +1,6 @@
 # iPadOS online co-op and rollback integration
 
-Status: **implementation in progress; device validation outstanding**. The
-native iOS app and direct-IP TCP/UDP adapter now exist in the game repository.
-This plan remains the acceptance checklist; it does not claim that an Xcode
-build, two-device match, or rollback soak has passed.
+Status: **implementation in progress**. The native iOS app source and lobby/netplay bridge exist in the game repository. This plan remains the acceptance checklist; no native iPadOS application build or runtime verification is claimed. The project build policy excludes macOS and Xcode.
 
 ## Repository findings
 
@@ -92,13 +89,40 @@ the following:
 3. The rollback digest covers every deterministic field that can affect future
    simulation. Host-only state (audio device cursors, wall-clock time, UIKit
    state, renderer state) must not enter the digest.
-4. A two-peer replay test with scripted inputs produces identical per-tick
+4. A scripted replay test with two input streams produces identical per-tick
    digests after injected late inputs, including a rollback across a co-op
    event: pickup arbitration, death/recovery, mount ownership, room transition,
    and save-state boundaries.
 5. Delay-sync mode remains unchanged and is still available as a diagnostic
    fallback. The iOS port must not silently enable rollback until these tests
    pass on the actual pinned submodule revision.
+
+## Session recovery gate
+
+A session must recover from a lost, reordered, or vanished peer without
+advancing a frame while the peer is not admitted or leaving stale input in
+the pipeline.
+
+Build and run the framework harnesses on the pinned submodule revision:
+
+```sh
+cmake -S snesrecomp/lib/recomp-net -B build-net-tests \
+  -DRNET_BUILD_EXAMPLES=OFF -DCMAKE_BUILD_TYPE=Release
+cmake --build build-net-tests --target session_state_test state_replay_test
+./build-net-tests/session_state_test
+./build-net-tests/state_replay_test
+```
+
+`session_state_test` drops and reorders `STATE_` datagrams, loses chunks and
+acks, and vanishes a seat until the host drops it from a transfer.
+`state_replay_test` covers the `hard_resync` epoch reset. The gate passes when:
+
+- the host drops the vanished seat and the transfer completes;
+- the hard resync resets the simulation tick and both peers agree on the
+  published inputs after the reset;
+- no seat admits a frame while a state transfer is open.
+
+This is a portable gate. It does not require a two-iPad run.
 
 ## iOS host work
 
@@ -124,22 +148,9 @@ wire protocol. Standard online rooms should not require local-network
 discovery; if Bonjour/LAN discovery is added, include the corresponding local
 network privacy usage description and service declarations.
 
-## Free Apple ID signing
+## Build policy
 
-The iOS project should use Xcode automatic signing with a Personal Team:
-
-- `CODE_SIGN_STYLE = Automatic`
-- `CODE_SIGN_IDENTITY = Apple Development`
-- `DEVELOPMENT_TEAM` is supplied locally in Xcode or an ignored local
-  xcconfig; never commit a real Team ID.
-- Use a unique bundle identifier. The checked-in example is deliberately a
-  placeholder and must be changed before signing.
-- Do not commit certificates, private keys, provisioning profiles, or
-  `ExportOptions.plist` containing account-specific values.
-
-Personal Team profiles expire after seven days. Rebuild/reinstall from Xcode
-after expiry. Free Personal Team signing is for device development, not
-TestFlight or App Store distribution.
+The project intentionally has no macOS or Xcode build, archive, signing, or IPA workflow. Linux CI runs the portable C/C++ regression suite and netplay/rollback harnesses only. These checks do not compile or launch the UIKit/Metal application bundle. No stub build is accepted as proof of a playable ROM-backed game.
 
 ## Implementation order
 
@@ -150,16 +161,31 @@ TestFlight or App Store distribution.
    session mode.
 5. Add touchscreen/GameController input, lifecycle handling, and audio/render
    integration.
-6. Run two-device soak tests on Wi-Fi and internet relay; record RTT, rollback
-   depth, resimulation count, digest forks, and reconnect outcomes.
-7. Document Personal Team signing and produce a development IPA only after the
-   device build and entitlement checks pass.
+6. Keep native iPadOS source separate from portable Linux validation; never describe portable CI as a native app build.
+
+## Six-gate separate-process networking verification
+
+The required portable acceptance run is `python tools/test_net_impairment.py`. Its two-seat scenarios launch two independent child processes. Each process creates its own `RNetSession`, performs the framework LAN UDP session handshake, publishes its own seat-specific input samples, and runs the rollback driver against the peer. The test compares the peers' deterministic per-tick timelines and requires confirmed network progress and rollback resimulation. Delayed/jittered datagrams exercise late and reordered input correction. The workflow uploads the console summaries and per-process driver logs as `smw-netplay-process-validation`.
+
+The six gates are:
+
+1. **Real session establishment:** both independent peers must enter `RUNNING`; the test does not use the mocked UIKit lobby bridge.
+2. **Bidirectional UDP exchange:** both peers publish seat-specific inputs, confirm network progress, and converge on the same per-tick state timeline.
+3. **Delayed/reordered inputs:** `mixed-rtt60` and `incremental-rtt200` inject latency and jitter into real loopback UDP datagrams.
+4. **Rollback/resynchronization:** both peers must report nonzero resimulation; packet-loss, hold/resume, vanished-seat and state-replay tests cover recovery paths.
+5. **Deterministic state agreement:** the two-process driver compares each peer's per-tick deterministic digest timeline and fails on the first mismatch.
+6. **Evidence:** CI retains the scenario console output and each process's own log files as a downloadable workflow artifact.
+
+**Scope boundary:** this is the real shared RNet LAN/UDP transport and rollback driver running against a deterministic fixture engine. It is not a test of the iOS Network.framework TCP wrapper, UIKit lifecycle, or the generated ROM-backed SMW engine. Those remain separate platform/game integration checks and must not be claimed as proven by this portable harness.
+
+## Multiplayer verification policy
+
+A live two-device/two-iPad session is explicitly **not an acceptance gate**. Validate multiplayer with Host and Join running as separate operating-system processes on the same machine. The regression must exercise real Host/Join session setup and real UDP in both directions, not mocked bridge calls; inject delayed and reordered inputs; verify rollback/resynchronization; and compare deterministic state hashes after recovery. Preserve logs and test output as evidence.
+
+This single-machine process test validates the networking/session contract without requiring physical-device pairing or a second device. It does not prove UIKit/Network.framework behavior on iPadOS, a native app build, or physical controller/audio/rendering behavior; report those separately as unverified unless independently tested. Do not remove the product's Host/Join or UDP gameplay functionality to satisfy this policy.
 
 ## Acceptance boundary
 
 The native iOS app target and direct-IP networking adapter are now present.
 The source calls the framework's existing LAN UDP session and rollback facade;
-this is not yet a verified online session. Required remaining gates include an
-Xcode/iOS SDK build, physical two-iPad connection, real input exchange under
-delay/loss, matching state digests after rollback, and a documented device
-trace. The archive workflow's unsigned IPA is not installable as-is.
+this is not yet a verified online session. Required remaining gates include ROM-backed game validation and the portable rollback harnesses. The no-Mac/no-Xcode project policy means the current CI does not produce a native app binary or IPA.

@@ -5,6 +5,10 @@ on:
   push:
     branches: [main, feat/native-simultaneous-coop]
 
+concurrency:
+  group: native-coop-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -33,8 +37,51 @@ jobs:
           python tools/test_coop_storage.py
           python tools/test_coop_storage_queue.py --sdl 2
           python tools/test_rom_loading_ips.py
-          cc -std=c11 -Wall -Wextra -Werror -Isrc/ios test/ios/ios_input_mapping_test.c -o /tmp/ios-input-test && /tmp/ios-input-test
+          # Run the platform-neutral C boundary harnesses under ASan + UBSan.
+          # These tests use fake transport/game hooks, so they validate bridge
+          # ownership, bounds and error paths without requiring Apple SDKs.
+          cc -std=c11 -Wall -Wextra -Werror -g -O1 \
+            -fsanitize=address,undefined -fno-omit-frame-pointer \
+            -Isrc/ios test/ios/ios_input_mapping_test.c \
+            -o /tmp/ios-input-test
+          ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 /tmp/ios-input-test
+          # Verify the exact Host/Join -> SNES netplay configuration used by
+          # smw_ios_game.c, including the negotiated session ID and UDP ports.
+          cc -std=c11 -Wall -Wextra -Werror -g -O1 \
+            -fsanitize=address,undefined -fno-omit-frame-pointer \
+            -Isrc/ios -Isnesrecomp/runner/src/netplay \
+            test/ios/smw_ios_netplay_config_test.c \
+            -o /tmp/ios-netplay-config-test
+          ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 /tmp/ios-netplay-config-test
+          cc -std=c11 -Wall -Wextra -Werror -g -O1 \
+            -fsanitize=address,undefined -fno-omit-frame-pointer \
+            -Itest/ios/include -Isrc/ios -Isnesrecomp/runner/src -Isnesrecomp/runner/src/ios \
+            -Isnesrecomp/runner/src/netplay -Isnesrecomp/runner/src/lobby \
+            -Isnesrecomp/lib/recomp-net/include \
+            src/ios/smw_ios_lobby_bridge.c test/ios/smw_ios_lobby_bridge_test.c \
+            -o /tmp/ios-lobby-bridge-test
+          ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 /tmp/ios-lobby-bridge-test
+          # Repeat the stateful bridge suite to catch leaked global state and
+          # order-dependent cleanup failures across independent invocations.
+          for iteration in $(seq 1 10); do
+            ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 /tmp/ios-lobby-bridge-test
+          done
       - name: Test packet loss, latency, jitter and reconnection under rollback
         run: python tools/test_net_impairment.py
+      - name: Upload separate-process Host/Join and rollback evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smw-netplay-process-validation
+          path: artifacts/netplay/
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Test session recovery on loss, reordering and a vanished seat
+        run: |
+          cmake -S snesrecomp/lib/recomp-net -B build-net-tests \
+            -DRNET_BUILD_EXAMPLES=OFF -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-net-tests --target session_state_test state_replay_test -j2
+          ./build-net-tests/session_state_test
+          ./build-net-tests/state_replay_test
       - name: Test incomplete installs and saved co-op selection
         run: python tools/test_mod_catalog.py

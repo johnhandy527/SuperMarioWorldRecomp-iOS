@@ -14,6 +14,7 @@ static const NSUInteger kSMWMaximumHandshakeBytes = 1024;
 @property(nonatomic, getter=isPeerConnected) BOOL peerConnected;
 @property(nonatomic) NSUInteger generation;
 @property(nonatomic) BOOL handshakeAccepted;
+@property(nonatomic) uint32_t sessionID;
 @end
 
 @implementation SMWDirectIPHost
@@ -45,12 +46,10 @@ static const NSUInteger kSMWMaximumHandshakeBytes = 1024;
       [self reportListening:NO peer:NO message:@"Port must be between 1 and 65535."];
       return;
     }
-    // iOS 26.5 SDK removed nw_parameters_allocate/create_tcp from the public
-    // headers; plain TCP is a generic parameters object with TCP options
-    // prepended onto its default protocol stack.
-    nw_parameters_t parameters = nw_parameters_create();
-    nw_protocol_stack_t stack = nw_parameters_copy_default_protocol_stack(parameters);
-    nw_protocol_stack_prepend_application_protocol(stack, nw_tcp_create_options());
+    // Plain TCP without TLS. nw_parameters_create_secure_tcp is the
+    // documented constructor and is present in the iOS 26.5 SDK.
+    nw_parameters_t parameters = nw_parameters_create_secure_tcp(
+        NW_PARAMETERS_DISABLE_PROTOCOL, NW_PARAMETERS_DEFAULT_CONFIGURATION);
     nw_listener_t listener = nw_listener_create_with_port(port.UTF8String, parameters);
     if (!listener) {
       [self reportListening:NO peer:NO message:@"Could not create the TCP host listener."];
@@ -92,7 +91,7 @@ static const NSUInteger kSMWMaximumHandshakeBytes = 1024;
       if (self.peer) {
         nw_connection_set_queue(connection, self.queue);
         nw_connection_start(connection);
-        [self sendLine:@"SMWNET/1 REJECT BUSY\n" onConnection:connection closeAfterSend:YES];
+        [self sendLine:@"SMWNET/2 REJECT BUSY\n" onConnection:connection closeAfterSend:YES];
         return;
       }
       self.peer = connection;
@@ -106,6 +105,7 @@ static const NSUInteger kSMWMaximumHandshakeBytes = 1024;
         if (peerState == nw_connection_state_failed || peerState == nw_connection_state_cancelled) {
           self.peer = nil;
           self.handshakeAccepted = NO;
+          self.sessionID = 0;
           [self.receiveBuffer setLength:0];
           [self reportListening:(self.listener != nil) peer:NO
                         message:peerError ? @"Player disconnected from the host." : @"Player connection closed."];
@@ -128,6 +128,8 @@ static const NSUInteger kSMWMaximumHandshakeBytes = 1024;
     if (!self || generation != self.generation || self.peer != connection) return;
     if (error) {
       self.peer = nil;
+      self.handshakeAccepted = NO;
+      self.sessionID = 0;
       nw_connection_cancel(connection);
       [self reportListening:(self.listener != nil) peer:NO message:@"Player failed during join handshake."];
       return;
@@ -148,10 +150,13 @@ static const NSUInteger kSMWMaximumHandshakeBytes = 1024;
         NSUInteger lineLength = (NSUInteger)(newline - buffer);
         NSString *line = [[NSString alloc] initWithBytes:buffer length:lineLength
                                                  encoding:NSUTF8StringEncoding];
-        if ([line isEqualToString:@"SMWNET/1 JOIN"]) {
+        if ([line isEqualToString:@"SMWNET/2 JOIN"]) {
+          self.sessionID = arc4random();
+          if (self.sessionID == 0) self.sessionID = 1;
           self.handshakeAccepted = YES;
-          [self sendLine:@"SMWNET/1 ACCEPT\n" onConnection:connection closeAfterSend:NO];
-          [self reportListening:YES peer:YES message:@"Player connected to the direct-IP host. Gameplay input transport is not active yet."];
+          NSString *accept = [NSString stringWithFormat:@"SMWNET/2 ACCEPT %08x\n", self.sessionID];
+          [self sendLine:accept onConnection:connection closeAfterSend:NO];
+          [self reportListening:YES peer:YES message:@"TCP Host/Join accepted; paired UDP gameplay session negotiated."];
           [self monitorAcceptedPeer:connection generation:generation];
           return;
         }
@@ -161,6 +166,8 @@ static const NSUInteger kSMWMaximumHandshakeBytes = 1024;
     }
     if (isComplete) {
       self.peer = nil;
+      self.handshakeAccepted = NO;
+      self.sessionID = 0;
       nw_connection_cancel(connection);
       [self reportListening:(self.listener != nil) peer:NO message:@"Player closed connection before sending a join request."];
       return;
@@ -185,6 +192,7 @@ static const NSUInteger kSMWMaximumHandshakeBytes = 1024;
     if (error || isComplete) {
       self.peer = nil;
       self.handshakeAccepted = NO;
+      self.sessionID = 0;
       [self.receiveBuffer setLength:0];
       nw_connection_cancel(connection);
       [self reportListening:(self.listener != nil) peer:NO
@@ -197,9 +205,10 @@ static const NSUInteger kSMWMaximumHandshakeBytes = 1024;
 
 - (void)rejectPeer:(nw_connection_t)connection reason:(NSString *)reason generation:(NSUInteger)generation {
   if (generation != self.generation || self.peer != connection) return;
-  NSString *line = [NSString stringWithFormat:@"SMWNET/1 REJECT %@\n", reason];
+  NSString *line = [NSString stringWithFormat:@"SMWNET/2 REJECT %@\n", reason];
   self.peer = nil;
   self.handshakeAccepted = NO;
+  self.sessionID = 0;
   [self sendLine:line onConnection:connection closeAfterSend:YES];
   [self reportListening:(self.listener != nil) peer:NO message:[NSString stringWithFormat:@"Rejected incoming player: %@.", reason]];
 }
@@ -226,6 +235,7 @@ static const NSUInteger kSMWMaximumHandshakeBytes = 1024;
   self.listener = nil;
   self.peer = nil;
   self.handshakeAccepted = NO;
+  self.sessionID = 0;
   [self.receiveBuffer setLength:0];
   if (oldPeer) nw_connection_cancel(oldPeer);
   if (oldListener) nw_listener_cancel(oldListener);
