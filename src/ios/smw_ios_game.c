@@ -351,6 +351,18 @@ int smw_ios_game_configure(uint8_t *rom, size_t rom_size, const char *rom_path,
   return 0;
 }
 
+int smw_ios_game_flush_sram(void) {
+#ifdef SMW_COOP_BUILD
+  if (!SmwCoopEnabled() || !SmwCoopStorageSelected())
+    return 1;
+  if (!SmwCoopQueueStorage())
+    return 0;
+  return SmwCoopFinishStorage() ? 1 : 0;
+#else
+  return 1;
+#endif
+}
+
 int smw_ios_game_netplay_ready(void) {
 #if defined(SNESRECOMP_NET_ROLLBACK)
   return g_smw_ios_context.started &&
