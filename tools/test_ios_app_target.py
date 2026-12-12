@@ -17,6 +17,7 @@ def main() -> None:
     cmake = read("CMakeLists.txt")
     app = read("ios/App/SMWGameViewController.m")
     audio = read("ios/App/SMWAudioOutput.m")
+    metal = read("ios/Renderer/SMWMetalRenderer.m")
     lobby = read("src/ios/smw_ios_lobby_bridge.c")
     lobby_header = read("src/ios/smw_ios_lobby_bridge.h")
     delegate = read("ios/App/SMWAppDelegate.m")
@@ -62,7 +63,13 @@ def main() -> None:
     assert "self.displayLink.paused = YES" in app
     assert "self.displayLink.paused = NO" in app
     assert "smw_ios_game_set_frame_callback" in app
-    assert "gameImageView.image" in app
+    assert "SMWMetalRenderer.m" in cmake
+    assert '"-framework Metal"' in cmake
+    assert "CAMetalLayer" in app and "smw_ios_metal_renderer_set_layer" in app
+    assert "smw_ios_metal_renderer_present" in app and "smw_ios_metal_renderer_present" in metal
+    assert "MTLCreateSystemDefaultDevice" in metal
+    assert "MTLPixelFormatBGRA8Unorm" in metal
+    assert "gameImageView.image" not in app
     assert "#import <GameController/GameController.h>" in app
     assert "GCControllerDidConnectNotification" in app
     assert "GCControllerDidDisconnectNotification" in app
