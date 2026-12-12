@@ -78,3 +78,7 @@ ios/build/
 *.xcuserstate
 *.ipa
 *.xcarchive
+
+# Portable networking test build and evidence
+/build-net-impairment/
+/artifacts/netplay/

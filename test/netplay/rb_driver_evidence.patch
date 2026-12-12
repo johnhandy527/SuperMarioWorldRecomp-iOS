@@ -1,0 +1,42 @@
+--- a/rb_driver_test.c
++++ b/rb_driver_test.c
+@@ -1095,6 +1095,9 @@
+         snprintf(msg, sizeof(msg), "%s: seat %d's timeline agrees with seat 0's through "
+                  "tick %u (first diff %u)", sc->name, seat_of[k], upto, first_bad);
+         expect_true(first_bad == 0u, msg);
++        if (first_bad == 0u)
++            printf("%s timeline seat%d seat%d confirmed_through=%u\n",
++                   sc->name, seat_of[0], seat_of[k], upto);
+     }
+ done:
+     for (k = 0; k < nprocs; ++k)
+@@ -1167,13 +1170,25 @@
+      * that scenario's sessions never started). */
+     unsigned pid_off = ((unsigned)getpid() % 4000u) * 8u;
+     size_t i;
+-
++    int matched = 0;
++
++    if (argc > 2) {
++        fprintf(stderr, "usage: %s [scenario]\n", argv[0]);
++        return 2;
++    }
+     in_process_tests();
+-    /* An argument runs only the scenarios whose name contains it. */
+-    for (i = 0; i < sizeof(scenarios) / sizeof(scenarios[0]); ++i)
+-        if (argc < 2 || strstr(scenarios[i].name, argv[1]))
++    /* An argument selects exactly one named scenario. */
++    for (i = 0; i < sizeof(scenarios) / sizeof(scenarios[0]); ++i) {
++        if (argc < 2 || strcmp(scenarios[i].name, argv[1]) == 0) {
++            matched = 1;
+             run_scenario(&scenarios[i],
+                          20000u + (pid_off + (unsigned)i * 1994u) % 40000u);
++        }
++    }
++    if (!matched) {
++        fprintf(stderr, "rb_driver_test: unknown scenario: %s\n", argv[1]);
++        return 2;
++    }
+
+     if (g_failures == 0) {
+         printf("rb_driver_test: ok\n");

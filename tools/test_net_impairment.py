@@ -12,13 +12,14 @@ tests, not the iOS Network.framework TCP adapter or ROM-backed SMW gameplay.
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
-import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-BUILD = ROOT / "build-net-tests"
+BUILD = ROOT / "build-net-impairment"
 SRC = ROOT / "snesrecomp/lib/recomp-net"
 ARTIFACTS = ROOT / "artifacts/netplay"
+HARNESS = ROOT / "test/netplay"
 EXE = ".exe" if os.name == "nt" else ""
 
 
@@ -26,43 +27,60 @@ def run(cmd, timeout, cwd=ROOT, log_name=None):
     rendered = [str(c) for c in cmd]
     print("+", " ".join(rendered), flush=True)
     if log_name:
-        result = subprocess.run(rendered, cwd=cwd, check=True, timeout=timeout,
-                                text=True, stdout=subprocess.PIPE,
-                                stderr=subprocess.STDOUT)
         log = ARTIFACTS / log_name
-        log.write_text(result.stdout, encoding="utf-8")
-        print(result.stdout, end="" if result.stdout.endswith("\n") else "\n",
-              flush=True)
-        return result.stdout
+        with log.open("w", encoding="utf-8") as stream:
+            result = subprocess.run(rendered, cwd=cwd, timeout=timeout,
+                                    stdout=stream, stderr=subprocess.STDOUT)
+        output = log.read_text(encoding="utf-8")
+        print(output, end="" if output.endswith("\n") else "\n", flush=True)
+        result.check_returncode()
+        return output
     subprocess.run(rendered, cwd=cwd, check=True, timeout=timeout)
     return ""
 
 
+REPORT = re.compile(r"(?P<scenario>\S+)\s+seat(?P<seat>\d+)\s+(?P<metrics>init=.*)")
+TIMELINE = re.compile(r"(\S+) timeline seat0 seat1 confirmed_through=(\d+)")
+
+
 def verify_two_process_evidence(scenario, console):
-    """Require both process reports, confirmed progress, and actual resimulation."""
+    """Check that exactly the two requested peers replayed and agree."""
     reports = {}
+    timelines = []
     for line in console.splitlines():
-        if scenario not in line or not re.search(r"\bseat[01]\b", line):
-            continue
-        seat = int(re.search(r"\bseat([01])\b", line).group(1))
-        reports[seat] = line
-    if set(reports) != {0, 1}:
-        raise RuntimeError(f"{scenario}: missing independent seat reports: {reports}")
-    for seat, line in reports.items():
-        sim = re.search(r"\bsim=(\d+)", line)
-        confirmed = re.search(r"\bconfirmed=(\d+)", line)
-        resim = re.search(r"\bresim=(\d+)", line)
-        if not sim or int(sim.group(1)) < 400:
-            raise RuntimeError(f"{scenario}: seat {seat} did not complete the tick run: {line}")
-        if not confirmed or int(confirmed.group(1)) == 0:
-            raise RuntimeError(f"{scenario}: seat {seat} has no confirmed network progress: {line}")
-        if not resim or int(resim.group(1)) == 0:
-            raise RuntimeError(f"{scenario}: seat {seat} did not resimulate after late inputs: {line}")
-    logs = sorted(ARTIFACTS.glob(f"rb_driver_test_{scenario}_*.log"))
-    if len(logs) < 2 or any(p.stat().st_size == 0 for p in logs):
-        raise RuntimeError(f"{scenario}: expected non-empty per-process logs, got {logs}")
-    print(f"EVIDENCE {scenario}: two process reports, confirmed network progress, "
-          f"rollback resimulation, and {len(logs)} process logs present", flush=True)
+        if report := REPORT.fullmatch(line):
+            name, seat, metrics = report.groups()
+            if name != scenario or seat not in {"0", "1"} or seat in reports:
+                raise RuntimeError(f"{scenario}: unexpected peer report: {line}")
+            reports[seat] = dict(re.findall(r"(\w+)=(\d+)", metrics))
+        if timeline := TIMELINE.fullmatch(line):
+            name, tick = timeline.groups()
+            if name != scenario:
+                raise RuntimeError(f"{scenario}: unexpected timeline report: {line}")
+            timelines.append(int(tick))
+
+    if set(reports) != {"0", "1"}:
+        raise RuntimeError(f"{scenario}: missing Host or Join report: {reports}")
+    for seat, metrics in reports.items():
+        sim = int(metrics.get("sim", 0))
+        confirmed = int(metrics.get("confirmed", 0))
+        resim = int(metrics.get("resim", 0))
+        if sim < 400 or not 0 < confirmed <= sim or resim == 0:
+            raise RuntimeError(f"{scenario}: invalid progress/resimulation for seat {seat}: {metrics}")
+
+    common = min(int(metrics["confirmed"]) for metrics in reports.values())
+    if timelines != [common]:
+        raise RuntimeError(f"{scenario}: expected one matching timeline through tick "
+                           f"{common}, got {timelines}")
+
+    for role in ("initiator", "follower"):
+        log = ARTIFACTS / f"rb_driver_test_{scenario}_{role}.log"
+        if not log.is_file() or log.stat().st_size == 0:
+            raise RuntimeError(f"{scenario}: missing or empty process log: {log}")
+    print(f"EVIDENCE {scenario}: timeline matches through confirmed tick {common}; "
+          f"Host confirmed={reports['0']['confirmed']} resim={reports['0']['resim']}; "
+          f"Join confirmed={reports['1']['confirmed']} resim={reports['1']['resim']}; "
+          "both process logs present", flush=True)
 
 
 def main():
@@ -74,8 +92,15 @@ def main():
         old.unlink()
     for old in ARTIFACTS.glob("*.console.log"):
         old.unlink()
+    (ARTIFACTS / "VALIDATION_SUMMARY.txt").unlink(missing_ok=True)
 
-    run(["cmake", "-S", SRC, "-B", BUILD,
+    BUILD.mkdir(parents=True, exist_ok=True)
+    # Apply the test-only changes to a build-local copy of the pinned driver.
+    shutil.copyfile(SRC / "tests/rb_driver_test.c", BUILD / "rb_driver_test.c")
+    run(["patch", "--batch", "--forward", "--fuzz=0", "-p1",
+         "-i", HARNESS / "rb_driver_evidence.patch"], cwd=BUILD, timeout=10)
+
+    run(["cmake", "-S", HARNESS, "-B", BUILD,
          "-DRNET_BUILD_EXAMPLES=OFF", "-DCMAKE_BUILD_TYPE=Release"], timeout=300)
     targets = ["rb_driver_test", "rollback_episode_test",
                "state_replay_test", "session_state_test"]
