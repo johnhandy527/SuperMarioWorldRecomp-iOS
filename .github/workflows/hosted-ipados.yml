@@ -17,7 +17,7 @@ concurrency:
 jobs:
   portable-regressions:
     name: Portable source and regression tests
-    runs-on: macos-14
+    runs-on: ubuntu-latest
     steps:
       - name: Check out integration branch and pinned submodules
         uses: actions/checkout@v4
