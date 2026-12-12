@@ -125,6 +125,10 @@ def main() -> None:
     assert "CFBundlePackageType" in info and "<string>APPL</string>" in info
     assert "pinned to the Xcode" not in build
     assert "ROM_PATH" in build and "--generate-only" in build
+    assert "-DSNESRECOMP_SETUP_HOST=OFF" in build
+    assert "SNESRECOMP_SETUP_HOST" in cmake
+    assert "cannot be built with SNESRECOMP_SETUP_HOST=ON" in cmake
+    assert "dispatch_v2.c" in cmake
     assert "SNESRECOMP_GENERATED_DIR" in build
     assert 'if [ "${EXPORT_IPA:-0}" = "1" ]' in build
     assert "xcodebuild -exportArchive" in build
