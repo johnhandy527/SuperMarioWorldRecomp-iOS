@@ -89,8 +89,8 @@ void smw_ios_lobby_disconnect(void)
 
 int smw_ios_lobby_refresh(void)
 {
-    if (!snes_lobby_connected()) {
-        lobby_error("Connect to the online lobby first.");
+    if (!rnet_lobby_ready()) {
+        lobby_error("Wait for the online lobby server to finish connecting.");
         return -1;
     }
     snes_lobby_request_list();
@@ -139,8 +139,8 @@ int smw_ios_lobby_room_get(int index, SmwIOSLobbyRoom *out)
 int smw_ios_lobby_host(const char *room_name, const char *password)
 {
     SnesLobbyMatchCaps caps;
-    if (!snes_lobby_connected()) {
-        lobby_error("Connect to the online lobby before hosting.");
+    if (!rnet_lobby_ready()) {
+        lobby_error("Wait for the online lobby server to finish connecting before hosting.");
         return -1;
     }
     default_match_caps(&caps);
@@ -153,7 +153,7 @@ int smw_ios_lobby_host(const char *room_name, const char *password)
 
 int smw_ios_lobby_join(const char *lobby_id, const char *password)
 {
-    if (!snes_lobby_connected() || !lobby_id || !lobby_id[0]) {
+    if (!rnet_lobby_ready() || !lobby_id || !lobby_id[0]) {
         lobby_error("Connect first and choose a valid room.");
         return -1;
     }
@@ -262,6 +262,7 @@ int smw_ios_lobby_snapshot(SmwIOSLobbySnapshot *out)
         return -1;
     memset(out, 0, sizeof(*out));
     out->connected = snes_lobby_connected();
+    out->server_ready = rnet_lobby_ready();
     out->in_lobby = snes_lobby_in_lobby();
     out->is_host = snes_lobby_is_host();
     out->local_ready = snes_lobby_local_ready();
