@@ -3,7 +3,7 @@ name: Native co-op checks
 on:
   pull_request:
   push:
-    branches: [main, feat/native-simultaneous-coop]
+    branches: [main, feat/native-simultaneous-coop, ios/native-host-integration]
 
 permissions:
   contents: read
