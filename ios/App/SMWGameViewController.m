@@ -864,8 +864,15 @@ static int16_t g_smwAudioScratch[8192 * 2];
     return;
   }
   const char *peer = self.directIPRole == 2 ? self.directIPPeerAddress.UTF8String : NULL;
+  uint32_t sessionID = self.directIPRole == 1
+      ? self.directIPHost.sessionID : self.directIPClient.sessionID;
+  if (sessionID == 0) {
+    self.statusLabel.text = @"TCP Host/Join has not negotiated a gameplay session ID yet.";
+    self.statusLabel.hidden = NO;
+    return;
+  }
   int result = smw_ios_game_start_direct_ip_netplay(
-      self.directIPRole == 1, peer, (uint16_t)tcpPort);
+      self.directIPRole == 1, peer, (uint16_t)tcpPort, sessionID);
   if (result != 0) {
     self.nextDirectIPRetryTime = CACurrentMediaTime() + 1.0;
     self.statusLabel.text = [NSString stringWithFormat:@"Could not start the framework UDP netplay session (error %d). Retrying…", result];
