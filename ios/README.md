@@ -1,79 +1,24 @@
 # Native iOS / iPadOS host implementation
 
-The desktop entry point and engine remain authoritative; iOS work is additive.
-The iOS application has a CMake `SMWRecompIOS` bundle target. On macOS,
-CMake's Xcode generator creates the Xcode project and scheme alongside the
-native game/runtime static-library target.
+The desktop entry point and engine remain authoritative; the native iPadOS host is additive. The UIKit, Metal, input, audio, storage, and online-session source remains in this repository.
 
-## App target
+## Build policy: no Mac or Xcode
 
-The Xcode app target consists of:
+This project intentionally does not use Xcode, macOS build runners, or Apple desktop build machines. The repository's automated build and test workflow is portable and runs on Linux. It validates the shared C/C++ engine-facing code, deterministic frame contracts, lobby bridge, rollback/network impairment harnesses, and persistence tests.
+
+The portable workflow does **not** compile the UIKit/Metal application bundle, create an iOS archive, sign an app, or produce an installable IPA. No setup-host or stub build is presented as a playable game. The native app source and CMake target are retained, but native iPadOS packaging is outside the no-Mac/no-Xcode build pipeline.
+
+## Native app source
+
+The native app source consists of:
 
 - `ios/App/main.m` and the UIKit application delegate / game view controller.
 - The CAMetalLayer renderer in `ios/Renderer/`.
 - The SMW-specific iOS game descriptor in `src/ios/`.
-- The framework's native iOS host loop and shared engine static library.
-- UIKit, Metal, QuartzCore, and UniformTypeIdentifiers framework linkage.
+- The framework's native iOS host loop and shared engine static-library integration.
+- UIKit, Metal, QuartzCore, UniformTypeIdentifiers, AVFAudio, GameController, and Network framework integration.
 
-The app bundle targets iPhone and iPad (device families 1 and 2) and uses
-iOS 14.0 as its minimum deployment target because the document picker uses
-Uniform Type Identifiers. The desktop executable path is unchanged.
-
-## Generate and build with Xcode
-
-From the repository root on a Mac with Xcode and CMake installed, first generate the ROM-derived C translation units. This uses the pinned `snesrecomp` submodule and the verified original ROM; it does not patch or overwrite the supplied ROM:
-
-```sh
-ROM_PATH="/absolute/path/to/verified-super-mario-world.smc"
-python3 snesrecomp/tools/build_game.py \
-  --title "$PWD" \
-  --rom "$ROM_PATH" \
-  --build-dir "$PWD/build-ios-xcode" \
-  --cache "$HOME/.cache/snesrecomp" \
-  --generate-only
-
-cmake -S . -B build-ios-xcode -G Xcode \
-  -DCMAKE_SYSTEM_NAME=iOS \
-  -DCMAKE_OSX_SYSROOT=iphoneos \
-  -DCMAKE_OSX_ARCHITECTURES=arm64 \
-  -DCMAKE_BUILD_TYPE=Release \
-  -DBUILD_TESTING=OFF \
-  -DSNESRECOMP_ROOT="$PWD/snesrecomp" \
-  -DSNESRECOMP_SELECTED_EXECUTABLE=SuperMarioWorldSNESRecomp \
-  -DSNESRECOMP_GENERATED_DIR="$PWD/build-ios-xcode/generated" \
-  -DSNESRECOMP_SETUP_HOST=OFF \
-  -DSNESRECOMP_BUILD_PROFILE=quick \
-  -DSNESRECOMP_ENGINE_PATH=hle \
-  -DFETCHCONTENT_BASE_DIR="$PWD/build-ios-xcode/_deps"
-xcodebuild -list -project build-ios-xcode/SuperMarioWorldSNESRecomp.xcodeproj
-xcodebuild -project build-ios-xcode/SuperMarioWorldSNESRecomp.xcodeproj \
-  -scheme SMWRecompIOS -configuration Release -sdk iphoneos \
-  -destination 'generic/platform=iOS' \
-  -archivePath "$PWD/SMWRecompIOS.xcarchive" archive
-```
-
-The generated directory must contain ROM-derived `.c` files and `funcs.h` before CMake configuration. `SNESRECOMP_SETUP_HOST=OFF` is intentional: configuration fails if generated code is absent, and setup-host stubs are not a playable fallback. This archive command does not by itself install or validate the app on a physical iPad.
-
-For a local device archive, select your Apple Account's **Personal Team** in
-Xcode Signing & Capabilities, replace the example bundle identifier with one
-you control, and allow Xcode to manage signing. Do not commit your Team ID,
-certificate, private key, provisioning profile, or local signing xcconfig.
-
-## CI archive and IPA artifact
-
-The `Xcode iOS app archive and unsigned IPA` workflow builds the app bundle
-using the iOS SDK on a macOS runner and uploads the `.xcarchive` plus an
-`.ipa`-formatted container. CI deliberately disables code signing because no
-Apple account credentials or device provisioning profile are stored in the
-repository. **That CI IPA is unsigned and is not installable as-is.** It is a
-compile/archive artifact, not a signed release.
-
-To produce an installable development IPA, open the generated Xcode project
-locally, select your Personal Team, configure a unique bundle identifier, and
-archive with signing enabled. Then use Xcode Organizer's Distribute App flow
-for development export / direct device installation. A free Personal Team
-profile is intended for development installs, not TestFlight or App Store
-distribution, and expires periodically.
+The app bundle targets iPhone and iPad (device families 1 and 2). The existing desktop executable and build/package path remain unchanged.
 
 ## ROM and runtime requirements
 
@@ -154,18 +99,12 @@ and waits for the writer to finish. The app repeats the flush before
 termination and retries a failed flush on foreground resume. The storage
 queue retains failed images for retry rather than silently dropping progress.
 
-These changes establish the source-level path and lifecycle contract. A
-successful generated-code Xcode archive, first-launch/save/relaunch test,
-background/foreground save test, and physical-iPad validation are still
-required before the save lifecycle or playable app can be called device
-verified.
+These changes establish the source-level path and lifecycle contract. The portable storage tests do not verify UIKit lifecycle behavior, actual app-container writes, or a running native game. Those runtime behaviors remain unverified.
 
 ## Direct IP join (first transport milestone)
 
 The native app also provides direct-IP TCP control and an adapter to the
-framework's RNet UDP and rollback facade. The network path is implemented in
-source but still requires an Xcode build. No verified online rollback session
-is claimed.
+framework's RNet UDP and rollback facade. The network path is implemented in source but has not been built or run as a native iPadOS app. No verified online rollback session is claimed.
 
 The native app exposes a **Join Game** form with the initial host address `192.168.1.100` and port `24872`. The address and port remain editable. The client uses Apple's Network.framework TCP connection and a bounded, 10-second line-based control handshake:
 
