@@ -163,6 +163,12 @@ The project intentionally has no macOS or Xcode build, archive, signing, or IPA 
    integration.
 6. Keep native iPadOS source separate from portable Linux validation; never describe portable CI as a native app build.
 
+## Multiplayer verification policy
+
+A live two-device/two-iPad session is explicitly **not an acceptance gate**. Validate multiplayer with Host and Join running as separate operating-system processes on the same machine. The regression must exercise real Host/Join session setup and real UDP in both directions, not mocked bridge calls; inject delayed and reordered inputs; verify rollback/resynchronization; and compare deterministic state hashes after recovery. Preserve logs and test output as evidence.
+
+This single-machine process test validates the networking/session contract without requiring physical-device pairing or a second device. It does not prove UIKit/Network.framework behavior on iPadOS, a native app build, or physical controller/audio/rendering behavior; report those separately as unverified unless independently tested. Do not remove the product's Host/Join or UDP gameplay functionality to satisfy this policy.
+
 ## Acceptance boundary
 
 The native iOS app target and direct-IP networking adapter are now present.
