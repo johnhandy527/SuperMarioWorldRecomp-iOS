@@ -12,6 +12,7 @@
 #endif
 
 static char g_lobby_error[192];
+static int g_lobby_configured;
 
 /* The iPad target ships a fixed, built-in co-op runtime rather than a user
  * installable mod set. Announce that this build has no external mod packages
@@ -42,6 +43,7 @@ static void default_match_caps(SnesLobbyMatchCaps *caps)
 int smw_ios_lobby_connect(const char *websocket_url, const char *display_name)
 {
     snes_lobby_configure();
+    g_lobby_configured = 1;
     snes_lobby_set_game_identity("Super Mario World", SNES_GAME_VERSION);
     snes_lobby_set_disc_fp(SNESRECOMP_ROM_EXPECTED_SHA256);
     snes_lobby_set_mod_offer_supplier(smw_ios_empty_mod_offer, NULL);
@@ -57,7 +59,8 @@ void smw_ios_lobby_pump(void)
 {
     /* The lobby pump also completes the initial WebSocket handshake; it must
      * run while connecting, not only after connected() becomes true. */
-    snes_lobby_pump();
+    if (g_lobby_configured)
+        snes_lobby_pump();
 
     if (!snes_netplay_active())
         return;
