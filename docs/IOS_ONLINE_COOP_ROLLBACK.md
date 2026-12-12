@@ -161,8 +161,7 @@ The project intentionally has no macOS or Xcode build, archive, signing, or IPA 
    session mode.
 5. Add touchscreen/GameController input, lifecycle handling, and audio/render
    integration.
-6. Document Personal Team signing and produce a development IPA only after the
-   device build and entitlement checks pass.
+6. Keep native iPadOS source separate from portable Linux validation; never describe portable CI as a native app build.
 
 ## Acceptance boundary
 
