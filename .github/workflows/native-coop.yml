@@ -45,6 +45,14 @@ jobs:
             -Isrc/ios test/ios/ios_input_mapping_test.c \
             -o /tmp/ios-input-test
           ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 /tmp/ios-input-test
+          # Verify the exact Host/Join -> SNES netplay configuration used by
+          # smw_ios_game.c, including the negotiated session ID and UDP ports.
+          cc -std=c11 -Wall -Wextra -Werror -g -O1 \
+            -fsanitize=address,undefined -fno-omit-frame-pointer \
+            -Isrc/ios -Isnesrecomp/runner/src/netplay \
+            test/ios/smw_ios_netplay_config_test.c \
+            -o /tmp/ios-netplay-config-test
+          ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 /tmp/ios-netplay-config-test
           cc -std=c11 -Wall -Wextra -Werror -g -O1 \
             -fsanitize=address,undefined -fno-omit-frame-pointer \
             -Itest/ios/include -Isrc/ios -Isnesrecomp/runner/src -Isnesrecomp/runner/src/ios \
