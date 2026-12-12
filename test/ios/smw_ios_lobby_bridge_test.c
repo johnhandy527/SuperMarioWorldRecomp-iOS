@@ -191,7 +191,7 @@ static void test_host_join_ready_and_start(void) {
 
 static void test_launch_maps_ice_and_rollback_settings(void) {
     SmwIOSLobbySnapshot snapshot;
-    reset(); connected = in_room = 1; host = 0; launch_pending = 1;
+    reset(); connected = server_ready = in_room = 1; host = 0; launch_pending = 1;
     memset(&current_caps, 0, sizeof(current_caps));
     current_caps.valid = 1; current_caps.input_delay = 3;
     current_caps.rollback = 1; current_caps.input_prediction = 9;
