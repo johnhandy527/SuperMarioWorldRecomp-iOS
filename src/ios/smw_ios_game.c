@@ -252,12 +252,13 @@ int smw_ios_game_configure(uint8_t *rom, size_t rom_size, const char *rom_path,
 }
 
 int smw_ios_game_start_direct_ip_netplay(int is_host, const char *peer_host,
-                                               uint16_t tcp_port) {
+                                               uint16_t tcp_port, uint32_t session_id) {
 #if defined(SNESRECOMP_NET)
   SnesNetplayConfig config;
   unsigned udp_port = (unsigned)tcp_port + 1u;
   if (!g_smw_ios_context.started || !g_smw_ios_context.rollback_callback_bound ||
-      tcp_port == 0 || udp_port > 65535u || (!is_host && (!peer_host || !peer_host[0])))
+      tcp_port == 0 || udp_port > 65535u || session_id == 0 ||
+      (!is_host && (!peer_host || !peer_host[0])))
     return -1;
   if (snes_netplay_active())
     return 0;
@@ -270,7 +271,7 @@ int smw_ios_game_start_direct_ip_netplay(int is_host, const char *peer_host,
   config.input_delay = 2;
   config.rollback = 1;
   config.transport = 2; /* Force the framework's direct LAN UDP transport. */
-  config.session_id = 1;
+  config.session_id = session_id;
   if (is_host) {
     /* Host learns the guest's UDP endpoint from the first valid RNet packet. */
     snprintf(config.bind_hostport, sizeof(config.bind_hostport), "0.0.0.0:%u", udp_port);
@@ -284,7 +285,7 @@ int smw_ios_game_start_direct_ip_netplay(int is_host, const char *peer_host,
   }
   return snes_netplay_start(&config);
 #else
-  (void)is_host; (void)peer_host; (void)tcp_port;
+  (void)is_host; (void)peer_host; (void)tcp_port; (void)session_id;
   return -1;
 #endif
 }
