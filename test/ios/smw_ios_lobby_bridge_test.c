@@ -164,7 +164,7 @@ static void test_connect_and_room_filter(void) {
 }
 
 static void test_host_join_ready_and_start(void) {
-    reset(); connected = 1;
+    reset(); connected = server_ready = 1;
     assert(smw_ios_lobby_host("Friday Co-op", "secret") == 0);
     assert(create_calls == 1 && last_max_slots == 2);
     assert(strcmp(last_room_name, "Friday Co-op") == 0);
