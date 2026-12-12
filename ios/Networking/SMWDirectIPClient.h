@@ -1,18 +1,18 @@
 #import <Foundation/Foundation.h>
 #import <Network/Network.h>
+#include <stdint.h>
 
 NS_ASSUME_NONNULL_BEGIN
 
 typedef void (^SMWDirectIPStatusHandler)(BOOL connected, NSString *message);
 
-/** Direct TCP control-channel client for the first LAN join milestone.
- * Wire handshake: client sends "SMWNET/1 JOIN\n"; host replies
- * "SMWNET/1 ACCEPT\n" or "SMWNET/1 REJECT <reason>\n".
- * Gameplay UDP/input exchange is deliberately a separate next milestone.
- */
+/** Direct TCP control channel. SMWNET/2 negotiates a nonzero session ID
+ * which the paired RNet UDP gameplay session must use. */
 @interface SMWDirectIPClient : NSObject
 @property(nonatomic, copy, nullable) SMWDirectIPStatusHandler statusHandler;
 @property(nonatomic, readonly, getter=isConnected) BOOL connected;
+/** Nonzero session identifier negotiated by TCP and required by paired RNet UDP. */
+@property(nonatomic, readonly) uint32_t sessionID;
 - (void)connectToHost:(NSString *)host port:(NSString *)port;
 - (void)disconnect;
 @end
