@@ -94,6 +94,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
         ios/Renderer/SMWMetalRenderer.m)
     target_include_directories(${SMW_IOS_APP_TARGET} PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/src/ios"
+        "${CMAKE_CURRENT_SOURCE_DIR}/ios/Renderer"
         "${SNESRECOMP_ROOT}/runner/src"
         "${SNESRECOMP_ROOT}/runner/src/ios")
     target_link_libraries(${SMW_IOS_APP_TARGET} PRIVATE
