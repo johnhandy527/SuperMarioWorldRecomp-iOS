@@ -64,9 +64,7 @@ cc -std=c11 -Isrc/ios test/ios/ios_input_mapping_test.c -o /tmp/ios-input-test
 ```
 
 This test checks the dead zone, all four directions, diagonals, and preservation
-of simultaneously held action buttons. It does not replace the required
-physical-iPad test of simultaneous touch, controller pairing/disconnect, and
-in-game movement/jump/run behavior.
+of simultaneously held action buttons. It does not validate UIKit/GameController integration, controller pairing/disconnect, or in-game movement/jump/run behavior.
 
 ## iOS save location and lifecycle
 
