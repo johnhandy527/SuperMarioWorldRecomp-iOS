@@ -169,7 +169,7 @@ static void test_launch_maps_ice_and_rollback_settings(void) {
     launch_info.session_id = 77; launch_info.transport_host = 1;
     launch_info.transport_ice_hub = 1;
     snprintf(launch_info.bind_hostport, sizeof(launch_info.bind_hostport), "0.0.0.0:0");
-    snprintf(launch_info.peer_hostport, sizeof(launch_info.peer_hostport), "");
+    launch_info.peer_hostport[0] = '\0';
     assert(smw_ios_lobby_consume_launch() == 1);
     assert(net_start_calls == 1 && connect_wait_resets == 1);
     assert(started_cfg.enabled && started_cfg.local_slot == 1 && started_cfg.slot_count == 2);
