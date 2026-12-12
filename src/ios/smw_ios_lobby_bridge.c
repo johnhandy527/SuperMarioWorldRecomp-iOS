@@ -163,6 +163,10 @@ int smw_ios_lobby_join(const char *lobby_id, const char *password)
 
 int smw_ios_lobby_set_ready(int ready)
 {
+    if (ready && !smw_ios_game_netplay_ready()) {
+        lobby_error("Load the verified ROM and finish native co-op startup before marking this device ready.");
+        return -1;
+    }
     if (!snes_lobby_in_lobby()) {
         lobby_error("Join a room before changing readiness.");
         return -1;
@@ -173,6 +177,10 @@ int smw_ios_lobby_set_ready(int ready)
 int smw_ios_lobby_start(void)
 {
     SnesLobbyMatchCaps caps;
+    if (!smw_ios_game_netplay_ready()) {
+        lobby_error("Load the verified ROM and finish native co-op startup before starting.");
+        return -1;
+    }
     if (!snes_lobby_in_lobby() || !snes_lobby_is_host()) {
         lobby_error("Only the room host can start the match.");
         return -1;
