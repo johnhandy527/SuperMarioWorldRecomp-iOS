@@ -126,6 +126,12 @@ The **Host Game** control starts a single-peer TCP listener on the configured po
 The TCP control connection stays open while the paired RNet UDP session carries gameplay inputs and rollback coordination. The host creates a fresh nonzero session ID during the TCP handshake, the client validates and stores it, and both peers configure RNet with that same ID. This binds UDP packets to the accepted TCP control session and prevents unrelated or stale LAN datagrams from joining a generic fixed-ID session. The UI distinguishes TCP acceptance from the later UDP-running state; only the latter confirms that the framework transport has connected.
 
 
+## Network.framework TCP regression
+
+The macOS workflow `.github/workflows/ios-networkframework.yml` compiles the actual Network.framework host and client classes, then launches Host and Join as separate processes three times. It verifies that the TCP v2 handshake returns the same nonzero session identifier to both peers. The iOS adapter passes that identifier into the RNet UDP configuration instead of using a fixed session ID.
+
+This verifies the TCP control wrapper and its session-identity handoff only. It does not prove UDP gameplay packets through the SMW adapter, ROM-backed rollback, or a native iPadOS app build/install.
+
 ## Direct-IP UDP gameplay and rollback
 
 After both devices complete the TCP control handshake and boot the same
