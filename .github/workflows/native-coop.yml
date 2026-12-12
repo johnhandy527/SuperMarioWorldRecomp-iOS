@@ -28,6 +28,17 @@ jobs:
         run: python tools/test_ios_coop_startup.py
       - name: Check native UIKit/Xcode app target
         run: python tools/test_ios_app_target.py
+      - name: Test iOS host lifecycle and merged seat input
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -Isnesrecomp/runner/src \
+            snesrecomp/runner/tests/host/ios_host_test.c \
+            snesrecomp/runner/src/ios/ios_host.c \
+            -o /tmp/ios-host-test
+          /tmp/ios-host-test
+      - name: Test rollback under latency, jitter, and packet loss
+        run: |
+          git -C snesrecomp submodule update --init lib/recomp-net
+          python tools/test_net_impairment.py
       - name: Test roster, state, hooks and persistence
         run: |
           python tools/test_native_coop.py
