@@ -85,9 +85,11 @@ void smw_ios_lobby_disconnect(void)
 {
     if (snes_netplay_active())
         snes_netplay_shutdown();
-    if (snes_lobby_in_lobby())
-        (void)snes_lobby_leave();
-    snes_lobby_disconnect();
+    if (g_lobby_configured) {
+        if (snes_lobby_in_lobby())
+            (void)snes_lobby_leave();
+        snes_lobby_disconnect();
+    }
 }
 
 int smw_ios_lobby_refresh(void)
